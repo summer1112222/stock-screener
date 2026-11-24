@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """quality 因子体系升级测试(B+D+A+C+E+F)。mock DB/buffett/signals，不触网。
 仓库根目录跑：python -m pytest tests/test_quality_factors.py -q"""
-import sys, os
+import sys
+import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pandas as pd

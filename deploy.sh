@@ -24,9 +24,11 @@ done
 
 cd "$(dirname "$0")"
 
-echo "=== 1. 跑单测(镜像里无 tests/,宿主验证不依赖网络) ==="
+echo "=== 1. 跑单测+ruff 静态检查(镜像里无 tests/,宿主验证不依赖网络) ==="
 if [ "$SKIP_TEST" = 0 ]; then
   python -m pytest tests/ -q || { echo "✗ 测试失败,中止部署(先修测试再上线)"; exit 1; }
+  python -m pip install -q ruff
+  ruff check api data screener backtest scripts tests || { echo "✗ lint 失败,中止部署"; exit 1; }
 else
   echo "(--skip-test 跳过)"
 fi

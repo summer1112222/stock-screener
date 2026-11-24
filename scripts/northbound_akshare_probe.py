@@ -6,7 +6,10 @@
 聚焦: 完整持股 + 个股逐日净买 + 历史。东财被封的函数会超时(~20s)被 try 吞掉。
 """
 from __future__ import annotations
-import json, os, time, traceback
+import json
+import os
+import time
+import traceback
 import akshare as ak
 
 _AK = getattr(ak, "__version__", "?")

@@ -19,7 +19,8 @@ def test_long_score_combines_valuation_and_quality():
 
 
 def test_short_scores_ranks_uptrend_higher(monkeypatch):
-    import pandas as pd, numpy as np
+    import pandas as pd
+    import numpy as np
     idx = pd.date_range("2026-01-01", periods=30, freq="D")
     up = pd.DataFrame({"000001": np.linspace(10, 16, 30), "000002": np.linspace(16, 10, 30)}, index=idx)
     amt = pd.DataFrame(1e8, index=idx, columns=up.columns)
@@ -33,7 +34,8 @@ def test_short_scores_ranks_uptrend_higher(monkeypatch):
 
 def test_short_scores_missing_factor_renormalizes(monkeypatch):
     from backtest import eval as bt_eval_2
-    import pandas as pd, numpy as np
+    import pandas as pd
+    import numpy as np
     idx = pd.date_range("2026-01-01", periods=30, freq="D")
     up = pd.DataFrame({"000001": np.linspace(10, 16, 30)}, index=idx)
     monkeypatch.setattr(bt_eval_2, "load_panel", lambda u, c, s, e, f: up if f == "close" else None)
@@ -48,7 +50,8 @@ def test_fund_premium():
 
 
 def test_etf_screen_rank_mode_long_returns_quality_and_valuation(monkeypatch):
-    import pandas as pd, numpy as np
+    import pandas as pd
+    import numpy as np
     from backtest import eval as bt_eval
     es._CACHE.clear()
     idx = pd.date_range("2026-01-01", periods=40, freq="D")
@@ -82,7 +85,8 @@ def test_etf_screen_rank_mode_long_returns_quality_and_valuation(monkeypatch):
 
 def test_etf_screen_rank_qdii_premium_visible(monkeypatch):
     # 溢价率出现在 QDII 清单项表里(无论 long/short), 高溢价 red flag
-    import pandas as pd, numpy as np
+    import pandas as pd
+    import numpy as np
     from backtest import eval as bt_eval
     es._CACHE.clear()
     idx = pd.date_range("2026-01-01", periods=40, freq="D")
@@ -103,7 +107,7 @@ def test_etf_screen_rank_qdii_premium_visible(monkeypatch):
 
 def test_long_missing_valuation_not_crash(monkeypatch):
     # 估值分位源缺失(返 None) → 长清单不崩, 估值维度走中性 0.5, 清单仍成形
-    import pandas as pd, numpy as np
+    import pandas as pd
     from backtest import eval as bt_eval
     es._CACHE.clear()
     monkeypatch.setattr(bt_eval, "load_panel", lambda u, c, s, e, f: pd.DataFrame({}, index=[]))
@@ -147,7 +151,8 @@ def test_etf_screen_cache_ttl(monkeypatch):
 
 def test_item_carries_name_field(monkeypatch):
     # long/short item 带 name 字段; 本地无真实名称时诚实回退占位(不因缺失崩)
-    import pandas as pd, numpy as np
+    import pandas as pd
+    import numpy as np
     from backtest import eval as bt_eval
     es._CACHE.clear()
     idx = pd.date_range("2026-01-01", periods=30, freq="D")

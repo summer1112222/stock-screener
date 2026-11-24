@@ -191,7 +191,7 @@ def test_fetch_constituents_em_importerror_falls_to_ths(monkeypatch):
         if name == "akshare":
             raise ModuleNotFoundError("No module named 'akshare'")
         return real_import(name, *a, **k)
-    monkeypatch.setattr(builtins, "__import__", _block_aksearch if False else _block_akshare)
+    monkeypatch.setattr(builtins, "__import__", _block_akshare)
     _setup(monkeypatch)
     rows = bs.fetch_constituents("测试板块", "行业", max_pages=1)
     assert len(rows) == 3

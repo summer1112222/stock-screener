@@ -426,7 +426,6 @@ def test_data_quality_reports_source_and_missing_fields():
 
 def test_nan_guard():
     """_nan 过滤 NaN/Inf/None。"""
-    import math
     assert nd._nan(None) is None
     assert nd._nan(float("nan")) is None
     assert nd._nan(float("inf")) is None

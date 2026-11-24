@@ -4,7 +4,6 @@
 mock 三大表 + 摘要，不触网。运行: pytest tests/test_buffett_value.py
 合规：只验机械计算口径，不涉买卖点。
 """
-import math
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -294,7 +293,6 @@ def test_analyze_many_deadline_returns_partial(monkeypatch):
 
 def test_analyze_many_no_deadline_waits_all(monkeypatch):
     """deadline_s=None 走旧 ex.map 路径，等全部完成。"""
-    import time
     buffett = sys.modules.get("backtest.buffett") or __import__("backtest.buffett", fromlist=["x"])
 
     seen = []

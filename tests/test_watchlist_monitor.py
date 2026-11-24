@@ -2,7 +2,8 @@
 # -*- coding: utf-8 -*-
 """批量自选监控测试：DB migration + watchlist 函数 + live/signals/alert 路由。
 mock tdx/scan_signals/db，不触网。仓库根目录跑。"""
-import sys, sqlite3
+import sys
+import sqlite3
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 

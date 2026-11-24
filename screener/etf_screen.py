@@ -404,7 +404,6 @@ def _rank_long(universe, codes, start, end, limit):
         if fs is not None and fs < _MIN_SCALE:
             continue
         turnover_rate = _to_f(spot.get("turnover_rate"))
-        turnover_amount = _to_f(spot.get("turnover_amount"))
         quality = quality_score(
             scale_wan=(fs * 1e4) if fs is not None else 0.0,   # 亿 → 万 对齐 quality_score 参数
             turnover_rate=turnover_rate or 0.0,

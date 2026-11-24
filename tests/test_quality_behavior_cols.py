@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """quality 主清单附主力行为/阶段测试。mock 行为/阶段函数,不触网。
 仓库根目录跑：python -m pytest tests/test_quality_behavior_cols.py -q"""
-import sys, os
+import sys
+import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from unittest.mock import patch
@@ -56,7 +57,7 @@ def test_enrich_out_distribution_warns_but_no_pick_change():
 
 def test_enrich_etf_skips():
     """ETF universe 不执行行为/阶段富化。"""
-    with patch("screener.smart_money._behavior_batch", side_effect=AssertionError) as b, \
+    with patch("screener.smart_money._behavior_batch", side_effect=AssertionError), \
          patch("screener.smart_money.main_force_phase", side_effect=AssertionError):
         out = quality._enrich_main_behavior(_mk_main(), "ETF", days=20)
     assert out == _mk_main()

@@ -1,4 +1,5 @@
-import pandas as pd, numpy as np
+import pandas as pd
+import numpy as np
 import screener.smart_money as sm
 
 def _mock_panels(monkeypatch, closes, amounts):

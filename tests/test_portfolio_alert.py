@@ -8,13 +8,14 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import pytest
 
 from data import portfolio
 
 
 class _Result:
-    def __init__(self, val): self._val = val; self.rowcount = 1
+    def __init__(self, val):
+        self._val = val
+        self.rowcount = 1
     def fetchone(self): return self._val
     def fetchall(self): return self._val if isinstance(self._val, list) else []
 
@@ -22,7 +23,8 @@ class _Result:
 class _Conn:
     """按 sql 子串匹配预置结果。portfolio 行 / spot 价。"""
     def __init__(self, pf_rows, spot=None):
-        self._pf = pf_rows; self._spot = spot or {}
+        self._pf = pf_rows
+        self._spot = spot or {}
     def execute(self, sql, *params):
         if "FROM portfolio" in sql:
             return _Result(self._pf)
@@ -80,7 +82,8 @@ def test_set_alert_only_updates_alert_cols(monkeypatch):
     captured = {}
     class _C:
         def execute(self, sql, params=None):
-            captured["sql"] = sql; captured["params"] = params
+            captured["sql"] = sql
+            captured["params"] = params
             return _Result(None)
         def commit(self): pass
         def __enter__(self): return self

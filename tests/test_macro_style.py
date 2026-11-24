@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 """macro_style 全市场风格基调状态机：纯函数单测（mock dict 直接传参，不查库不触网）。"""
-import math
 
 import pytest
 

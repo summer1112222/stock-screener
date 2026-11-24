@@ -5,13 +5,14 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import json
-import pytest
 from scripts import diagnose_ranking as dr
 
 def _row(rank, score, ret_k1, ret_k3, factor=None, quality_pct=None, sector_heat=None):
     meta = {"factor_scores": factor or {}}
-    if quality_pct is not None: meta["quality_pct"] = quality_pct
-    if sector_heat is not None: meta["sector_heat"] = sector_heat
+    if quality_pct is not None:
+        meta["quality_pct"] = quality_pct
+    if sector_heat is not None:
+        meta["sector_heat"] = sector_heat
     return {"code": f"6{rank:05d}", "date": "2026-09-18", "rank": rank, "score": score,
             "ret_k1": ret_k1, "ret_k3": ret_k3, "meta_json": json.dumps(meta)}
 

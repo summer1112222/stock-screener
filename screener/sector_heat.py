@@ -139,7 +139,8 @@ def board_heat(fund_flow: list[dict], board_rows: list[dict]) -> dict[str, float
     brd = {}
     for r in board_rows:
         n = str(r.get("name"))
-        up = _f(r.get("up_count")); dn = _f(r.get("down_count"))
+        up = _f(r.get("up_count"))
+        dn = _f(r.get("down_count"))
         if up is None or dn is None or (up + dn) == 0:
             brd[n] = None
         else:

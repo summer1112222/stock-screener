@@ -591,7 +591,7 @@ def _board_members_batch(board_names: list[str], spot_by_code: dict | None = Non
                 out[str(board)] = []
         return out
     try:
-        from data import board_stocks
+        from data import board_stocks  # noqa: F401  # 可用性探针:导入失败即整体降级返空,勿删
     except Exception:
         return {str(board): [] for board in board_names}
     out = {}
@@ -954,7 +954,6 @@ def nextday_strong_rank(universe: str = "stock",
             fin_by_code[c] = {}
 
     # 字段补全(值优先合并进 spot；新浪源缺 换手/市值/PE/量比 用 TDX 机械算出)
-    spot_by_code_raw = {_code_key(s.get("code")): s for s in all_spot if s.get("code")}
     _rich_map = {_code_key(c): c for c in codes_k}
     enriched = []
     for s in cand:
@@ -1005,7 +1004,6 @@ def nextday_strong_rank(universe: str = "stock",
 
     # 先计算每个因子的原始值，再做横截面 rank-pct；不把缺失伪装成 0。
     factor_maps = {name: {} for name in _FACTOR_WEIGHTS}
-    details_by_code = {}
     board_by_code = {}
     pass_by_code = {}
     for s in cand:

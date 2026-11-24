@@ -1039,7 +1039,8 @@ def _dim_scores(df, universe, days, min_signals, close=None):
                     tp = r.get("target_price")
                     sp = spot_price.get(c)
                     try:
-                        tp = float(tp); sp = float(sp)
+                        tp = float(tp)
+                        sp = float(sp)
                         if tp > 0 and sp > 0:
                             ups.append(tp / sp - 1.0)
                     except (TypeError, ValueError):
@@ -1542,7 +1543,6 @@ def quality_rank(universe="stock", days=20, weights=None, min_dims=2,
             main, refine_status, quote_by_code = _tail
         else:
             # 尾段超时或已有尾线程在途:保留未精排主清单并诚实降级,后续 _apply_combo/_enrich 照常跑
-            quote_by_code = {}
             refine_status = "skip(网络尾段超时/在途,保留未精排清单)"
 
     # 主清单路径新政加成(2026-09-21)：精排 skip/降级分支也附 policy/style/policy_event

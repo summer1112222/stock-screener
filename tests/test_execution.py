@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-import pandas as pd
 
 from backtest.execution import ExecutionConfig, execute_entry, execute_exit
 

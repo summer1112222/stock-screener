@@ -89,7 +89,7 @@ def test_parse_tdx_financial_fail_returns_none(monkeypatch):
 
 
 # ---- Task 3: buffett.fetch_abstract 改 tdx 主源 ----
-import backtest.buffett as buffett
+import backtest.buffett as buffett  # noqa: E402
 
 
 def test_fetch_abstract_tdx_primary(monkeypatch):

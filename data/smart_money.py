@@ -859,7 +859,6 @@ def collect_management_hold(date: str) -> tuple[list[dict], bool, str]:
     不重拉 17 万行(高管低频,日新增几十-几百条);缓存命中 4-5min→0。"""
     if not _AK_OK:
         return [], False, _AK_ERR
-    import pickle
     cache_path = Path(_cache_dir()) / "mgmt.pkl"
     df = None
     src = "东财"

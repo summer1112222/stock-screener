@@ -8,7 +8,6 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import numpy as np
 import pandas as pd
 import pytest
 
@@ -111,7 +110,7 @@ def test_bootstrap_ci():
 
 
 # ---------- 候选池 + 可交易性预筛 ----------
-from backtest import candidates as bt_cand
+from backtest import candidates as bt_cand  # noqa: E402
 
 STOCK_SPOT_ROWS = [
     {"code": "000001", "name": "平安银行", "latest_price": 12.0, "change_pct": 2.1,

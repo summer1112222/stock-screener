@@ -2,7 +2,6 @@
 # -*- coding: utf-8 -*-
 """fundamentals 完整财报按需采集+缓存测试。"""
 import time
-import threading
 from datetime import datetime, timedelta
 from types import ModuleType
 

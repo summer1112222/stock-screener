@@ -6,7 +6,6 @@ backtest.eval 已测，此处只验证串联结构。
 """
 import numpy as np
 import pandas as pd
-import pytest
 
 from scripts import quality_diag as qd
 
@@ -145,7 +144,8 @@ def test_load_daily_panels_drops_null_symbol(tmp_path):
         "INSERT INTO stock_daily VALUES (?,?,?,?)",
         [("600519", "2026-01-01", 100.0, 1e8), (None, "2026-01-02", 101.0, 1e8),
          ("000001", "2026-01-02", 50.0, 2e8)])
-    conn.commit(); conn.close()
+    conn.commit()
+    conn.close()
     close, amount, codes = qd._load_daily_panels(str(db), "stock", days=2000)
     assert codes == ["000001", "600519"]  # NULL symbol 被剔除
     assert list(close.columns) == ["000001", "600519"]

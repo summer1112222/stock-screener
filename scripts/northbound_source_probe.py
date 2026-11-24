@@ -11,7 +11,9 @@
 运行: python -m scripts.northbound_source_probe  (仓库根目录)
 """
 from __future__ import annotations
-import json, os, traceback
+import json
+import os
+import traceback
 from data import pytdx_client as t
 
 _KW = ["北向", "沪股通", "深股通", "沪深股通", "陆股通", "北上",
@@ -68,7 +70,7 @@ def _probe_company_info(code: str) -> dict:
                     m, pure,
                     c.get("filename"), c.get("start"), c.get("length"))
             content = content if isinstance(content, str) else str(content or "")
-        except Exception as e:
+        except Exception:
             continue
         hit = _hit(content)
         if hit:

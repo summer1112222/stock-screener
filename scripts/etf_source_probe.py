@@ -2,7 +2,8 @@
 """Phase 0: 实测 akshare/公开数据在出口 IP 的可用性，结果写 data/cache/etf_source_probe.json。
 只读、依赖容器内 akshare，不触生产逻辑。"""
 from __future__ import annotations
-import json, os, traceback
+import json
+import os
 try:
     import akshare as ak
 except Exception:

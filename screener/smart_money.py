@@ -46,17 +46,22 @@ def today_list(date: str | None = None, channel: str | None = None,
                 latest_date = latest[0].get("date")
                 end = datetime.strptime(latest_date, "%Y-%m-%d")
                 start = (end - timedelta(days=max(days - 1, 0))).strftime("%Y-%m-%d")
-                where.append("date >= ?"); params.append(start)
-                where.append("date <= ?"); params.append(latest_date)
+                where.append("date >= ?")
+                params.append(start)
+                where.append("date <= ?")
+                params.append(latest_date)
                 date = latest_date   # 响应回传实际最新日期
         except Exception:
             pass
     else:
-        where.append("date = ?"); params.append(date)
+        where.append("date = ?")
+        params.append(date)
     if channel:
-        where.append("channel = ?"); params.append(channel)
+        where.append("channel = ?")
+        params.append(channel)
     if market:
-        where.append("market = ?"); params.append(market)
+        where.append("market = ?")
+        params.append(market)
     w = " AND ".join(where) if where else ""
     rows = db.query_rows("smart_money_action", where=w, params=tuple(params),
                          order_by="amount DESC", limit=limit)
@@ -233,9 +238,11 @@ def top_by_amount(days: int = 5, market: str | None = None,
     since = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
     where, params = ["date >= ?"], [since]
     if market:
-        where.append("market = ?"); params.append(market)
+        where.append("market = ?")
+        params.append(market)
     if channel:
-        where.append("channel = ?"); params.append(channel)
+        where.append("channel = ?")
+        params.append(channel)
     rows = db.query_rows("smart_money_action", where=" AND ".join(where),
                          params=tuple(params), order_by="", limit=0)
     agg: dict[str, dict] = {}
@@ -625,7 +632,8 @@ def _chip_series(close_s, amount_s, window: int, spot: float):
         w = np.where(np.isnan(w) | (w < 0), 0.0, w)
         tot = float(w.sum())
         if tot <= 0:
-            w = np.ones(window); tot = float(window)
+            w = np.ones(window)
+            tot = float(window)
         avg = float((c * w).sum() / tot)
         pr = float(w[c < spot].sum() / tot) if spot else None
         var = float((w * (c - avg) ** 2).sum() / tot)
@@ -711,7 +719,8 @@ def chip_distribution(code: str, window: int = 60,
         common = full_c.index
         if full_a is not None:
             common = full_c.index.intersection(full_a.index)
-            full_c = full_c.loc[common]; full_a = full_a.loc[common]
+            full_c = full_c.loc[common]
+            full_a = full_a.loc[common]
         if len(full_c) > window + 5:
             ser = _chip_series(full_c, full_a, window, spot)
             if len(ser) >= 5:
@@ -997,7 +1006,7 @@ def _behavior_batch(codes: list[str], days: int = 30) -> dict[str, dict]:
 # 复用 behavior_series + chip_distribution + spot + _uni_panels, 零新数据源。
 # 进程缓存30s(依赖日级数据, 避免高频重算 chip)。
 # ---------------------------------------------------------------------------
-import time as _time_mod
+import time as _time_mod  # noqa: E402
 _PHASE_CACHE: dict = {}
 _PHASE_TTL = 30.0
 
@@ -1157,7 +1166,8 @@ def board_money_link(code: str) -> dict:
     # 故不复用 _attach_intensity(它读 amount 且会再查 stock_spot),直接内联算。
     intra = [s for s in spots if s.get("board") == board]
     def _ni(s):
-        m = _nan(s.get("main_net_inflow")); t = _nan(s.get("turnover_amount"))
+        m = _nan(s.get("main_net_inflow"))
+        t = _nan(s.get("turnover_amount"))
         return round(m / t, 4) if (m is not None and t and t != 0) else None
     intra_sorted = sorted(intra, key=lambda x: (_ni(x) if _ni(x) is not None else -1e18), reverse=True)
     codes_in = [str(x.get("code")) for x in intra_sorted]

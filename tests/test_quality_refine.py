@@ -4,7 +4,8 @@ import datetime as dt
 import time
 from unittest.mock import patch
 
-import sys, os
+import sys
+import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from backtest import quality
@@ -309,8 +310,6 @@ def test_refine_nan_fields_to_none():
 def test_api_quality_passes_refine_params():
     from fastapi.testclient import TestClient
     from api import server
-    import pandas as pd
-    qr = {"stock_spot": _seed_spot_rows(), "industry_board": []}
     captured = {}
 
     def fake_quality_rank(**kw):
@@ -393,7 +392,6 @@ def _policy_pool():
 def test_apply_policy_bonus_sorts_by_policy():
     """主路径重排函数：000001(半导体=政策主题) 与 000002(银行,非政策) resonance 相等时，
     凭 policy_hit 加成排前；并附 policy_hit/style_hit/policy_event 字段。"""
-    import pandas as pd
     pool = _policy_pool()
     ff, br = _policy_boards()["sector_fund_flow"], _policy_boards()["industry_board"]
     mm = _policy_member_map()

@@ -49,9 +49,11 @@ def _parse_cn_amount(s):
         t = t[1:].strip()
     mult = 1.0
     if t.endswith("亿"):
-        t = t[:-1]; mult = 1e8
+        t = t[:-1]
+        mult = 1e8
     elif t.endswith("万"):
-        t = t[:-1]; mult = 1e4
+        t = t[:-1]
+        mult = 1e4
     try:
         v = float(t) * mult
     except (ValueError, TypeError):

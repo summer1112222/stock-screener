@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """policy_events 事件型催化标注层测试。纯 mock 不触网。"""
-import os, sys
+import os
+import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import math
 import pytest

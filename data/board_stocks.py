@@ -12,7 +12,10 @@ NaN→None(参照 collector._to_records)，避免 starlette JSONResponse allow_n
 合规：机械聚合成分股行情，观察清单非荐股非买卖信号，盈亏自负。
 """
 from __future__ import annotations
-import time, re, io, math
+import time
+import re
+import io
+import math
 import pandas as pd
 import requests
 
@@ -160,7 +163,8 @@ def _fetch_constituents_em_timed(board: str, category: str) -> list[dict]:
     global _EM_AVAILABLE
     if _EM_AVAILABLE is False:           # 之前判定东财不可用，直奔 THS 避免每次等满超时
         raise RuntimeError("em cons previously unavailable")
-    import threading, queue
+    import threading
+    import queue
     q: "queue.Queue" = queue.Queue()
 
     def _run():

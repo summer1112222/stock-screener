@@ -1,10 +1,8 @@
 # -*- coding: utf-8 -*-
 """pytdx_client 单测：纯函数映射 + mock _get_api 验证字段映射/分页/NaN→None。
 不依赖网络。"""
-import math
 from datetime import datetime, timedelta
 import pandas as pd
-import pytest
 from data import pytdx_client as t
 
 

@@ -158,7 +158,7 @@ def test_upsert_dedup_empty_actor_on_refresh(tmp_path, monkeypatch):
     assert ok and len(recs) == 2
     assert all(r["actor"] == "主力资金" for r in recs)  # 资金流 actor=主力资金,UNIQUE 去重生效
     # upsert_rows 不经 mock（直接走真实 conn）
-    n1 = db.upsert_rows("smart_money_action", recs)
+    db.upsert_rows("smart_money_action", recs)
     n2 = db.upsert_rows("smart_money_action", recs)   # 模拟重刷同日
     assert n2 == 2                                     # INSERT OR REPLACE 仍计 2 行
     rows = _orig_qr("smart_money_action")
@@ -203,15 +203,25 @@ def _filter_rows(rows, where, params):
             val = params[i] if i < len(params) else None
             rv = r.get(col)
             if op == "=":
-                if str(rv) != str(val): keep = False; break
+                if str(rv) != str(val):
+                    keep = False
+                    break
             elif op == ">=":
-                if rv is None or str(rv) < str(val): keep = False; break
+                if rv is None or str(rv) < str(val):
+                    keep = False
+                    break
             elif op == "<=":
-                if rv is None or str(rv) > str(val): keep = False; break
+                if rv is None or str(rv) > str(val):
+                    keep = False
+                    break
             elif op == ">":
-                if rv is None or str(rv) <= str(val): keep = False; break
+                if rv is None or str(rv) <= str(val):
+                    keep = False
+                    break
             elif op == "<":
-                if rv is None or str(rv) >= str(val): keep = False; break
+                if rv is None or str(rv) >= str(val):
+                    keep = False
+                    break
         if keep:
             out.append(r)
     return out
@@ -535,14 +545,18 @@ def test_today_list_excludes_future_unlock_dates(monkeypatch):
             cap = params[0] if params else "9999"
             out = [r for r in out if r["date"] <= cap]
         if where and "date >= ?" in where:
-            lo = None; hi = None
+            lo = None
+            hi = None
             import re
             m = re.findall(r"date\s*(>=|<=)\s*\?", where)
             pi = 0
             for op in [x[0] for x in m]:
-                v = params[pi]; pi += 1
-                if op == ">=": lo = v
-                elif op == "<=": hi = v
+                v = params[pi]
+                pi += 1
+                if op == ">=":
+                    lo = v
+                elif op == "<=":
+                    hi = v
             out = [r for r in out
                    if (lo is None or r["date"] >= lo)
                    and (hi is None or r["date"] <= hi)]
@@ -674,7 +688,8 @@ def test_finshare_circuit_breaker_triggers_after_two_fails(monkeypatch):
 
     模拟真实 eastmoney 被封:finshare 可 import,get_money_flow_stock 抛
     ConnectionError(每只 ~7-15s 重试)。熔断前 2 次累计失败→打开,后续秒退。"""
-    import sys, time as _t
+    import sys
+    import time as _t
     import types
     monkeypatch.setattr(smq, "_FS_BLOCKED_UNTIL", 0.0)
     monkeypatch.setattr(smq, "_FS_FAILS", 0)

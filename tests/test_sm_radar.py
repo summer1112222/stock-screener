@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """主力多通道雷达测试。mock data.db.query_rows，不触网。
 仓库根目录跑：python -m pytest tests/test_sm_radar.py -q"""
-import sys, os
+import sys
+import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from unittest.mock import patch
@@ -149,7 +150,7 @@ def test_radar_cache_hits_second_call():
 
 # ---- radar_resonance_for 触发原语（spec 2026-09-16 Task 1）----
 
-import screener.smart_money as sm
+import screener.smart_money as sm  # noqa: E402
 
 
 def _radar_row(code, turnover, channels, low_liq=False, asof="2026-09-15"):

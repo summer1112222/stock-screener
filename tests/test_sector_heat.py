@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """sector_heat 行业景气加成层测试。纯 mock 三源(板块资金流/行业板手脚)不触网。"""
-import os, sys
+import os
+import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pandas as pd
 import pytest
@@ -8,7 +9,7 @@ from screener import sector_heat as sh
 
 
 def test_policy_hit():
-    b = sh.board_heat  # 触发模块 import
+    sh.board_heat  # 触发模块 import
     # 校准后 POLICY_THEMES 板块名对齐 industry_board 真实行业板块名(反查得到个股)
     assert sh.policy_hit("机器人") == 0.05
     assert sh.policy_hit("半导体") == 0.05
@@ -170,7 +171,6 @@ def test_sector_ctx_members_timeout_degrades(monkeypatch):
 
 def test_sector_ctx_members_success_cached(monkeypatch):
     """板块反查成功结果缓存复用:第二次 _sector_ctx 直接命中缓存,不再重复触网反查。"""
-    import time
     from screener import smart_money as sm
     from screener import nextday as nd
 

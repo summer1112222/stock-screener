@@ -24,17 +24,17 @@ _ROOT = str(Path(__file__).resolve().parent.parent)
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from data import collector, db, history, portfolio, smart_money, watchlist
-from data import research as research_data
-from data import pytdx_client
-from screener import engine, smart_money as sm_query, etf_screen
-from screener.conditions import BOARD_FIELDS_CAT, ETF_FIELDS_CAT, STOCK_FIELDS_CAT, OPS
-from backtest import (eval as bt_eval, engine as bt_engine, risk as bt_risk,
+from data import collector, db, history, portfolio, smart_money, watchlist  # noqa: E402
+from data import research as research_data  # noqa: E402
+from data import pytdx_client  # noqa: E402
+from screener import engine, smart_money as sm_query, etf_screen  # noqa: E402
+from screener.conditions import BOARD_FIELDS_CAT, ETF_FIELDS_CAT, STOCK_FIELDS_CAT, OPS  # noqa: E402
+from backtest import (eval as bt_eval, engine as bt_engine, risk as bt_risk,  # noqa: E402
                       robust as bt_robust, candidates as bt_cand,
                       signals as bt_sig, buffett as bt_buf,
                       research as bt_research)
-from backtest import tracker as bt_tracker
-from screener.market_style import style_context as _style_context
+from backtest import tracker as bt_tracker  # noqa: E402
+from screener.market_style import style_context as _style_context  # noqa: E402
 
 app = FastAPI(title="A股板块/ETF 筛选器(本地)")
 
@@ -80,7 +80,7 @@ def meta():
     return _wrap({"update_time": db.last_update_time()})
 
 
-import datetime as _dt
+import datetime as _dt  # noqa: E402
 
 
 def _track_date() -> str:
@@ -795,7 +795,8 @@ def watchlist_live():
         prev_close = _num(q.get("last_close"))
         src = "tdx"
         if price is None and not qmap and c in spot_map:
-            price = _num(spot_map[c]); src = "spot陈旧"
+            price = _num(spot_map[c])
+            src = "spot陈旧"
         change = (price - prev_close) if (price is not None and prev_close) else None
         change_pct = (change / prev_close * 100) if (change is not None and prev_close) else None
         name = name_map.get(c) or q.get("name") or ""
@@ -1368,9 +1369,12 @@ def stock_analysis(code: str = Query(...)):
             ch = defaultdict(lambda: [0.0, 0])
             daily = defaultdict(float)
             for r in rows:
-                c = r.get("channel"); a = r.get("amount"); dd = r.get("date")
+                c = r.get("channel")
+                a = r.get("amount")
+                dd = r.get("date")
                 if c and a is not None:
-                    ch[c][0] += a; ch[c][1] += 1
+                    ch[c][0] += a
+                    ch[c][1] += 1
                 if dd and a is not None:
                     daily[dd] += a or 0
             return {"smart_money": {
@@ -1478,7 +1482,8 @@ def stock_analysis(code: str = Query(...)):
         for sr in sig_rows:
             for s2 in (sr.get("signals") or []):
                 t = s2.get("type") if isinstance(s2, dict) else str(s2)
-                if t: trig.append(t)
+                if t:
+                    trig.append(t)
         if trig:
             strength = min(len(trig) / 3, 1.0)
             _push("技术面", "偏多", ",".join(trig), strength=strength)

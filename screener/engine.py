@@ -32,7 +32,8 @@ def _add_derived(df: pd.DataFrame) -> pd.DataFrame:
     if df is None or df.empty:
         return df
     df = df.copy()
-    num = lambda c: pd.to_numeric(df[c], errors="coerce") if c in df.columns else None
+    def num(c):
+        return pd.to_numeric(df[c], errors="coerce") if c in df.columns else None
     tr, cp = num("turnover_rate"), num("change_pct")
     if tr is not None and cp is not None:
         df["activity"] = tr * cp.abs()

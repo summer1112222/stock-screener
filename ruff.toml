@@ -1,0 +1,10 @@
+# ruff 静态检查配置(2026-11-24 架构优化 T6):E/F/W 宽松起步
+# E501 忽略:代码含大量中文注释长行,行宽门禁在此代码库收益为负
+target-version = "py312"
+line-length = 120
+
+exclude = ["data/cache", "miniprogram", "mpci"]
+
+[lint]
+select = ["E", "F", "W"]
+ignore = ["E501"]

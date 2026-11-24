@@ -303,8 +303,6 @@ def _expand_temperature():
         r = md[0]
         zt = _to_f(r.get("zt_count"))
         dt = _to_f(r.get("dt_count"))
-        up = _to_f(r.get("up_count"))
-        down = _to_f(r.get("down_count"))
         if zt is None or dt is None:
             return None
         ratio = zt / dt if dt else (None if zt is None else (999.0 if zt else None))

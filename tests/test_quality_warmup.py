@@ -2,7 +2,9 @@
 # -*- coding: utf-8 -*-
 """refresh 后 quality 缓存预热测试:调用链 + _AK_OK 跳过 + 非阻塞锁防叠加。
 mock buffett/quality,不触网。仓库根目录跑。"""
-import sys, time, threading
+import sys
+import time
+import threading
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -72,7 +74,6 @@ def test_warm_background_starts_thread_when_idle(monkeypatch):
     """空闲时后台预热会起 daemon 线程(打桩 _warm_quality_cache 避免触网)。"""
     ran = []
     monkeypatch.setattr(server, "_warm_quality_cache", lambda: ran.append(1) or True)
-    t_before = threading.active_count()
     server._warm_quality_cache_background()
     # 等 daemon 线程跑完(锁释放)
     for _ in range(50):

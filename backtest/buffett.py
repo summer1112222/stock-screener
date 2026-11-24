@@ -115,7 +115,8 @@ def _reverse_valuation(price, bps_latest, roe_avg, cost_of_equity=_COST_OF_EQUIT
 
 def _capital_allocation(ratios, abstract_metrics=None, missing_fields=None):
     missing = list(missing_fields or [])
-    if ratios.get("fcf_to_netincome") is None: missing.append("fcf_to_netincome")
+    if ratios.get("fcf_to_netincome") is None:
+        missing.append("fcf_to_netincome")
     score = None if not ratios.get("fcf_to_netincome") else max(0, min(100, ratios["fcf_to_netincome"] * 50))
     return {"status": "uncertain" if score is None else ("strong" if score >= 40 else "watch"),
             "score": round(score, 2) if score is not None else None,
@@ -201,7 +202,7 @@ def _cache_set(code: str, df: pd.DataFrame) -> None:
                    [{"code": code, "payload_json": payload, "ts": ts}])
 
 
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout  # noqa: E402
 
 # 单只 akshare 财务摘要拉取超时秒，防 quality(stock) 口径2 逐只拉取卡死
 _AK_TIMEOUT = 20
@@ -209,7 +210,7 @@ _AK_TIMEOUT = 20
 # 运行时熔断:akshare 财报接口连续失败(超时/异常)≥3 次→熔断30min。
 # 期间 quality 口径2 跳过 analyze_many 直奔 spot估值代理,省掉 80只×20s deadline 白烧
 # (akshare 被封是常态,见 CLAUDE.md;熔断后30min自动重试恢复)。模块级单例,多线程读写近似值。
-import time as _btime
+import time as _btime  # noqa: E402
 _CONSEC_FAIL = 0          # 连续失败计数(成功即归零)
 _BLOCKED_UNTIL = 0.0      # 熔断到期时间戳;0=未熔断
 _BLOCK_WINDOW = 1800.0    # 熔断窗口(秒)
@@ -982,7 +983,6 @@ def rank_top(results: list[dict], order: str = "valuation_desc",
 
     # 横截相对估值分位(盈利收益率 z-score)
     eys = pd.Series([r.get("earnings_yield_pct") or 0 for r in results])
-    z = _zscore(eys)
     for i, r in enumerate(results):
         pct = float((eys.rank(pct=True).iloc[i]))  # 0..1，越高=越便宜
         r["valuation_rel_pct"] = round(pct, 3)

@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """清单追踪层测试。mock data.db，不触网。
 仓库根目录跑：python -m pytest tests/test_tracker.py -q"""
-import sys, os
+import sys
+import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import json
@@ -41,7 +42,8 @@ def test_is_default_params_quality():
     """quality 默认参数组合判定；偏离任一即 False。"""
     defaults = dict(tracker.DEFAULT_PARAMS["quality"])
     assert tracker.is_default_params("quality", defaults) is True
-    bad = dict(defaults); bad["limit"] = 99
+    bad = dict(defaults)
+    bad["limit"] = 99
     assert tracker.is_default_params("quality", bad) is False
     assert tracker.is_default_params("unknown", {}) is False
 
