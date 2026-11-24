@@ -13,6 +13,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from datetime import date
 
+from data import db
+from scripts.diagnose_ranking import (head_vs_all, factor_deciles,
+                                      penetration_layers, quality_structure)
+from backtest.tracker import split_by_default
+
 _DISCLAIMER = "历史统计事实，非预测、非荐股、非买卖点，盈亏自负"
 _KS = ("ret_k1", "ret_k3", "ret_k5")
 _K_LABELS = {"ret_k1": "k1", "ret_k3": "k3", "ret_k5": "k5"}
@@ -178,3 +183,60 @@ def render_report(modules: dict, as_of: date) -> str:
                 lines.append(_fmt_penetration(ent["penetration"]))
                 lines.append("")
     return "\n".join(lines)
+
+
+def _load_capped(module: str, as_of_str: str) -> list:
+    """读 list_track 该模块全量行并截至今日(保守:防未来日期样本混入)。"""
+    rows = db.query_rows("list_track", where="module=?", params=(module,),
+                         order_by="date ASC, rank ASC", limit=0)
+    return [r for r in rows if (r.get("date") or "") <= as_of_str]
+
+
+def collect(modules: tuple = ("nextday", "quality", "smart_money"),
+            as_of: "date | None" = None) -> dict:
+    """聚合三模块诊断数据,返回 render_report 的 modules 形参结构。
+
+    只读 list_track;module 特有段(因子分档/穿透分层/通过率结构)对齐
+    diagnose_ranking.main 的段逻辑,但 custom 组只做 head_vs_all。
+    """
+    as_of_str = (as_of or date.today()).isoformat()
+    out: dict = {}
+    for m in modules:
+        rows = _load_capped(m, as_of_str)
+        ent: dict = {"n": len(rows), "default": None, "custom": None,
+                     "factor_deciles": None, "penetration": None,
+                     "quality_structure": None}
+        if rows:
+            groups = split_by_default(rows)
+            for g in ("default", "custom"):
+                grows = groups.get(g) or []
+                ent[g] = head_vs_all(grows) if grows else None
+            if m == "nextday":
+                ent["factor_deciles"] = factor_deciles(rows)
+                ent["penetration"] = penetration_layers(rows)
+            elif m == "quality":
+                ent["quality_structure"] = quality_structure(rows)
+            elif m == "smart_money":
+                ent["penetration"] = penetration_layers(rows)
+        out[m] = ent
+    return out
+
+
+def main(argv: list | None = None) -> Path:
+    """CLI 入口:采集→渲染→落盘。返回周报文件路径(同 ISO 周幂等覆盖)。"""
+    import argparse
+    p = argparse.ArgumentParser(description="排序有效性周报(只读 list_track,合规:历史统计事实非预测)")
+    p.add_argument("--out-dir", default="docs/diagnosis", help="输出目录(云端 cron 用 /app/var/diagnosis)")
+    args = p.parse_args(argv)
+    as_of = date.today()
+    modules = collect(as_of=as_of)
+    md = render_report(modules, as_of)
+    path = report_path(as_of=as_of, out_dir=args.out_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(md, encoding="utf-8")
+    print(f"周报已落盘: {path}")
+    return path
+
+
+if __name__ == "__main__":
+    main()

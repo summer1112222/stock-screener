@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from datetime import date
 
-from scripts.weekly_diagnosis import report_path, verdict, render_report
+from scripts.weekly_diagnosis import report_path, verdict, render_report, collect, main
 
 
 def _mk_hva():
@@ -79,3 +79,31 @@ def test_render_report_has_disclaimer_and_sections():
         assert kw in md
     # 每个非空模块的默认组结论都要渲染出来
     assert "头部有区分度" in md
+
+
+def test_collect_bad_meta_json(monkeypatch):
+    """坏 meta_json 不崩;as_of 截断未来日期样本。"""
+    rows = [
+        {"module": "nextday", "mode": "today", "date": "2026-11-20", "rank": 1,
+         "code": "600000", "ret_k1": 0.01, "ret_k3": 0.02, "meta_json": "not-json{"},
+        {"module": "nextday", "mode": "today", "date": "2026-12-01", "rank": 2,  # 未来日期,截掉
+         "code": "600001", "ret_k1": 0.01, "ret_k3": 0.02, "meta_json": "{}"},
+    ]
+    monkeypatch.setattr("scripts.weekly_diagnosis.db.query_rows", lambda *a, **k: rows)
+    out = collect(("nextday",), as_of=date(2026, 11, 24))
+    assert out["nextday"]["n"] == 1  # 未来行被截断
+    # 坏 meta_json 不抛异常,因子分档段为空结构
+    assert out["nextday"]["factor_deciles"]["mom_5_1"]["deciles"] == {}
+    # 每日按 rank 取头部仍可算(唯一一行为 top10)
+    assert out["nextday"]["default"]["top10"]["ret_k3"]["n"] == 1
+
+
+def test_main_writes_idempotent(monkeypatch, tmp_path):
+    """空样本诚实渲染;同 ISO 周重跑覆盖同一文件不重复。"""
+    monkeypatch.setattr("scripts.weekly_diagnosis.db.query_rows", lambda *a, **k: [])
+    p1 = main(["--out-dir", str(tmp_path)])
+    assert p1.exists()
+    assert "无追踪样本" in p1.read_text(encoding="utf-8")
+    p2 = main(["--out-dir", str(tmp_path)])
+    assert p2 == p1
+    assert len(list(tmp_path.glob("*.md"))) == 1  # 幂等:同周只一个文件
