@@ -5,11 +5,14 @@
 # 本地 docker compose up 行为不变:entrypoint 对 uvicorn 透明,cron 静默后台运行。
 set -e
 
-REFRESH_CRON="${REFRESH_CRON:-10 16 * * * curl -s -X POST http://localhost:8000/api/refresh >/dev/null 2>&1}"
+REFRESH_CRON="${REFRESH_CRON:-10 16 * * * curl -s -X POST http://localhost:8000/api/refresh >>/proc/1/fd/1 2>>/proc/1/fd/2}"
 
 # 写 crontab;失败仅告警不退出——服务可用优先(spec:无 cron 时采集缺失但 API 活着,
 # 勿让容器进崩溃循环)。REFRESH_CRON 须是合法 cron 行:勿整体加引号(控制台粘帖习惯,
-# 会触发此告警路径);命令段避免 % —— vixie-cron 把 % 当换行/stdin 分隔符。
+# 会触发此告警路径);命令段避免 % —— vixie-cron 把 % 当换行/stdin 分隔符;值含多行
+# 会展开成多条 root crontab 行(信任域内,知悉即可)。
+# 默认行输出接 /proc/1/fd/1(PID1=uvicorn exec 后即容器 stdout):镜像无 syslog,
+# 不接这里采集失败就完全不可见(docker logs 看不到 16:10 发生了什么)。
 if echo "$REFRESH_CRON" | crontab - 2>/dev/null; then
   cron 2>/dev/null || echo "warn: cron 启动失败(平台无 cron 权限?),跳过定时采集" >&2
 else

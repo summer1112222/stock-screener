@@ -1,3 +1,5 @@
 # Windows 开发机 core.autocrlf 会把 shell 脚本 checkout 成 CRLF,
 # docker-entrypoint.sh 进镜像后 sh 无法执行(\r 进 token)、deploy.sh 同理。
 *.sh text eol=lf
+# .dockerignore 模式尾带 \r 会静默失配 → tests/ 等排除项失效进镜像(全新 clone 场景)。
+.dockerignore text eol=lf

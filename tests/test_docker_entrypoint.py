@@ -81,6 +81,27 @@ def test_happy_path_writes_crontab_and_starts_service(tmp_path):
 
 
 @pytest.mark.skipif(SH is None, reason="sh 不在 PATH(非 Git Bash 环境)")
+def test_default_cron_line_is_observable(tmp_path):
+    """默认 cron 行输出接 PID1 stdout(uvicorn=容器日志),采集失败可见不落黑洞。
+
+    镜像无 syslog 守护进程,vixie-cron 自身日志无处落;curl 静默重定向 /dev/null
+    会让 16:10 采集失败完全不可见(Task 6 排障盲区)。
+    """
+    d = _fake_bin(tmp_path)
+    tabfile = tmp_path / "crontab_received"
+    _write_exec(d / "crontab", f"#!/bin/sh\ncat > '{tabfile.as_posix()}'\n")
+    _write_exec(d / "cron", "#!/bin/sh\nexit 0\n")
+    _write_exec(d / "uvicorn", "#!/bin/sh\nexit 0\n")
+    env = os.environ.copy()
+    env["PATH"] = str(d) + os.pathsep + env.get("PATH", "")
+    env.pop("REFRESH_CRON", None)
+    subprocess.run([SH, str(ENTRY)], env=env, capture_output=True, timeout=30)
+    tab = tabfile.read_text(encoding="utf-8")
+    assert "/proc/1/fd/1" in tab, f"默认 cron 行未接容器日志: {tab!r}"
+    assert "/dev/null" not in tab, f"默认 cron 行仍输出到黑洞: {tab!r}"
+
+
+@pytest.mark.skipif(SH is None, reason="sh 不在 PATH(非 Git Bash 环境)")
 def test_refresh_cron_env_overrides_default(tmp_path):
     """REFRESH_CRON 环境变量整体覆盖默认行。"""
     d = _fake_bin(tmp_path)
