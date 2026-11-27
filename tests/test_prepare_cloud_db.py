@@ -36,13 +36,15 @@ def _make_db(path, with_track=True, old_date="2026-09-01", new_date="2026-11-25"
 def test_old_track_rows_pruned_new_kept(tmp_path, monkeypatch):
     from scripts import prepare_cloud_db as p
 
+    # 冻结截止日,测试与真实日期无关(旧写法硬编码日期会在 ~2 个月后翻红)
+    monkeypatch.setattr(p, "_cutoff_date", lambda: "2026-10-01")
     db = tmp_path / "seed.db"
-    _make_db(str(db), with_track=True)
+    _make_db(str(db), with_track=True, old_date="2026-09-01", new_date="2026-10-15")
     report = p.prepare(str(db))
     conn = sqlite3.connect(str(db))
     dates = [r[0] for r in conn.execute("SELECT DISTINCT date FROM list_track")]
     conn.close()
-    assert dates == ["2026-11-25"]
+    assert dates == ["2026-10-15"]
     assert report["pruned_rows"] == 1
 
 
@@ -57,11 +59,12 @@ def test_empty_db_no_crash(tmp_path):
     assert db.exists()
 
 
-def test_idempotent_second_run(tmp_path):
+def test_idempotent_second_run(tmp_path, monkeypatch):
     from scripts import prepare_cloud_db as p
 
+    monkeypatch.setattr(p, "_cutoff_date", lambda: "2026-10-01")
     db = tmp_path / "seed.db"
-    _make_db(str(db), with_track=True)
+    _make_db(str(db), with_track=True, old_date="2026-09-01", new_date="2026-10-15")
     p.prepare(str(db))
     report2 = p.prepare(str(db))
     assert report2["pruned_rows"] == 0
@@ -82,8 +85,40 @@ def test_report_has_sizes_mb(tmp_path):
 
 
 def test_cutoff_date_default_60_days():
+    from datetime import date, timedelta
+
     from scripts import prepare_cloud_db as p
 
-    cutoff = p._cutoff_date()
-    assert cutoff <= "2026-11-27"
-    assert cutoff >= "2026-09-28"
+    expected = (date.today() - timedelta(days=p.KEEP_DAYS)).isoformat()
+    assert p._cutoff_date() == expected
+
+
+def test_wal_db_seed_copy_workflow(tmp_path, monkeypatch):
+    """WAL 活库种子导出:prepare 后只拷主文件(不带 -wal/-shm)数据必须完整。"""
+    import shutil
+
+    from scripts import prepare_cloud_db as p
+
+    monkeypatch.setattr(p, "_cutoff_date", lambda: "2026-01-01")  # 行不被裁剪
+    db = tmp_path / "wal.db"
+    conn1 = sqlite3.connect(str(db))  # 保持打开,防 last-close 自动 checkpoint
+    conn1.execute("PRAGMA journal_mode=wal")
+    conn2 = sqlite3.connect(str(db))
+    conn2.execute(
+        "CREATE TABLE list_track (module TEXT, date TEXT, code TEXT, score REAL)"
+    )
+    conn2.execute(
+        "INSERT INTO list_track VALUES ('quality','2026-09-01','600519',1.0)"
+    )
+    conn2.commit()
+    conn2.close()
+
+    p.prepare(str(db))  # 现状下对 WAL 活库 VACUUM 前未 checkpoint
+
+    copy = tmp_path / "seed_copy.db"
+    shutil.copyfile(db, copy)  # 只拷主文件(种子上传工作流)
+    n = sqlite3.connect(str(copy)).execute(
+        "SELECT COUNT(*) FROM list_track"
+    ).fetchone()[0]
+    assert n == 1, "WAL 未 checkpoint,单拷主文件丢数据"
+    conn1.close()

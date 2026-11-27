@@ -27,7 +27,13 @@ def _cutoff_date() -> str:
 
 
 def prepare(db_path: str) -> dict:
-    """VACUUM + list_track 裁剪，返回 {before_mb, after_mb, pruned_rows}。"""
+    """VACUUM + list_track 裁剪，返回 {before_mb, after_mb, pruned_rows}。
+
+    对运行中容器占用的活库（本机 a-screener 正跑时）建议先停容器或先把库拷出
+    再跑——本函数的 VACUUM 需要独占，撞锁会抛 sqlite3.OperationalError（数据
+    无损坏，DELETE 独立提交、重跑幂等）。WAL 库会先做 wal_checkpoint(TRUNCATE)，
+    保证种子导出时单拷主文件不丢 WAL 内未落盘数据。
+    """
     p = Path(db_path)
     if not p.exists():
         raise FileNotFoundError(f"db 不存在: {db_path}")
@@ -46,6 +52,9 @@ def prepare(db_path: str) -> dict:
             pruned = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
             conn.commit()
         conn.execute("VACUUM")
+        # VACUUM/DELETE 的写在 WAL 库均落 wal——终末 checkpoint 落回主文件并清零
+        # wal,保证种子导出只拷 .db 不丢数据(非 WAL 库此 pragma 为无害 no-op)
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     finally:
         conn.close()
 
