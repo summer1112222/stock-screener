@@ -17,9 +17,9 @@
     "backgroundColor": "@tabBgColor",
     "borderStyle": "@tabBorderStyle",
     "list": [
-      { "pagePath": "pages/smart/smart", "text": "主力动向" },
-      { "pagePath": "pages/quality/quality", "text": "优质筛选" },
-      { "pagePath": "pages/nextday/nextday", "text": "次日强势" }
+      { "pagePath": "pages/smart/smart", "text": "资金流向" },
+      { "pagePath": "pages/quality/quality", "text": "因子评分" },
+      { "pagePath": "pages/nextday/nextday", "text": "动量统计" }
     ]
   },
   "networkTimeout": {

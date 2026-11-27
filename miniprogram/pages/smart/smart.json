@@ -1,5 +1,5 @@
 {
-  "navigationBarTitleText": "主力动向",
+  "navigationBarTitleText": "资金流向观察",
   "enablePullDownRefresh": true,
   "usingComponents": {
     "cross-bar": "/components/cross-bar/cross-bar"

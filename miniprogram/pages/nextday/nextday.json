@@ -1,5 +1,5 @@
 {
-  "navigationBarTitleText": "次日强势",
+  "navigationBarTitleText": "动量与量价统计",
   "enablePullDownRefresh": true,
   "usingComponents": {
     "cross-bar": "/components/cross-bar/cross-bar"
