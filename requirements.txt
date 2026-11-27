@@ -1,7 +1,8 @@
 # A股板块/ETF 条件筛选器 —— 依赖
 # Python 3.12.10 已装: pandas 3.0.3, requests 2.34.2
 
-akshare>=1.12.0
+akshare==1.18.64     # 钉死版本:smart_money 复用内部函数 _get_file_content_ths(akshare.stock_feature.stock_fund_flow),新版(1.19+)模块路径已挪走会 ImportError;与家里 Docker 实测版一致
+
 finshare>=2.0.0    # 龙虎榜备援(不走东财 push2 被封端点,实测可用)
 pytdx>=1.70       # 通达信行情直连(免key TCP 7709):日K备援不复权+实时五档+公司信息文本,不走akshare
 fastapi>=0.110.0
