@@ -7,10 +7,13 @@ set -e
 
 REFRESH_CRON="${REFRESH_CRON:-10 16 * * * curl -s -X POST http://localhost:8000/api/refresh >/dev/null 2>&1}"
 
-# 写 crontab(root 运行;镜像未设 USER,默认 root)
-echo "$REFRESH_CRON" | crontab -
-
-# cron 后台运行,日志走 syslog/容器日志便于排查
-cron
+# 写 crontab;失败仅告警不退出——服务可用优先(spec:无 cron 时采集缺失但 API 活着,
+# 勿让容器进崩溃循环)。REFRESH_CRON 须是合法 cron 行:勿整体加引号(控制台粘帖习惯,
+# 会触发此告警路径);命令段避免 % —— vixie-cron 把 % 当换行/stdin 分隔符。
+if echo "$REFRESH_CRON" | crontab - 2>/dev/null; then
+  cron 2>/dev/null || echo "warn: cron 启动失败(平台无 cron 权限?),跳过定时采集" >&2
+else
+  echo "warn: crontab 写入失败(REFRESH_CRON 非法?),跳过定时采集" >&2
+fi
 
 exec uvicorn api.server:app --host 0.0.0.0 --port 8000
