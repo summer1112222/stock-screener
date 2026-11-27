@@ -37,9 +37,16 @@ def prepare(db_path: str) -> dict:
     p = Path(db_path)
     if not p.exists():
         raise FileNotFoundError(f"db 不存在: {db_path}")
+    if p.is_dir():
+        raise ValueError(f"路径是目录,不是 db 文件: {db_path}")
     before_mb = round(p.stat().st_size / 1024 / 1024, 2)
 
-    conn = sqlite3.connect(str(p))
+    try:
+        conn = sqlite3.connect(str(p))
+        # 触发真实打开:非 SQLite 文件 connect 惰性成功,首查才抛
+        conn.execute("SELECT count(*) FROM sqlite_master").fetchone()
+    except sqlite3.DatabaseError as e:
+        raise ValueError(f"不是合法 SQLite 库文件: {db_path} ({e})") from e
     try:
         pruned = 0
         has_track = conn.execute(

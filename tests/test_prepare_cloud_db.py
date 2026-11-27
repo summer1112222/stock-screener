@@ -2,6 +2,8 @@
 """Task 5 云端 DB 种子准备脚本单测：VACUUM 瘦身 + list_track 老样本裁剪,幂等缺表不崩。"""
 import sqlite3
 
+import pytest
+
 
 def _make_db(path, with_track=True, old_date="2026-09-01", new_date="2026-11-25"):
     conn = sqlite3.connect(path)
@@ -122,3 +124,26 @@ def test_wal_db_seed_copy_workflow(tmp_path, monkeypatch):
     ).fetchone()[0]
     assert n == 1, "WAL 未 checkpoint,单拷主文件丢数据"
     conn1.close()
+
+
+def test_missing_file_raises_friendly(tmp_path):
+    from scripts import prepare_cloud_db as p
+
+    with pytest.raises(FileNotFoundError, match="db 不存在"):
+        p.prepare(str(tmp_path / "nope.db"))
+
+
+def test_directory_raises_value_error(tmp_path):
+    from scripts import prepare_cloud_db as p
+
+    with pytest.raises(ValueError, match="目录"):
+        p.prepare(str(tmp_path))
+
+
+def test_non_sqlite_file_raises_value_error(tmp_path):
+    from scripts import prepare_cloud_db as p
+
+    fake = tmp_path / "fake.db"
+    fake.write_text("这不是 SQLite 文件 " * 50, encoding="utf-8")
+    with pytest.raises(ValueError, match="不是合法 SQLite"):
+        p.prepare(str(fake))
