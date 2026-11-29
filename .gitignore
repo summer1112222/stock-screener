@@ -1,6 +1,8 @@
 __pycache__/
 *.pyc
 *.db
+# 部署种子库(无CFS降级方案),GitHub 代码拉取构建需它进仓库
+!seed/stock.db
 *.db-journal
 .venv/
 venv/
