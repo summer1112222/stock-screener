@@ -80,6 +80,44 @@ def meta():
     return _wrap({"update_time": db.last_update_time()})
 
 
+@app.get("/api/build-info")
+def build_info():
+    """部署诊断(只读):构建号/akshare版本/种子库/entrypoint 标记/SCREENER_DB。
+
+    用于云托管排障——版本流量、镜像内容、entrypoint 是否执行一次看全;
+    机械部署信息查询,非投资建议(默认 disclaimer)。
+    """
+    import os
+    from importlib import metadata as _md
+    from pathlib import Path as _P
+
+    root = _P(__file__).resolve().parent.parent
+    seed = root / "seed" / "stock.db"
+    try:
+        ak_ver = _md.version("akshare")
+    except Exception:
+        ak_ver = None  # type: ignore[assignment]
+    try:
+        build_id = (root / "BUILD_ID").read_text(encoding="utf-8").strip()
+    except Exception:
+        build_id = None
+    try:
+        marker = (root / "var" / "entrypoint_ran.txt").read_text(encoding="utf-8").strip()
+    except Exception:
+        marker = None
+    return _wrap(
+        {
+            "build_id": build_id,
+            "akshare": ak_ver,
+            "screeener_db_env": os.environ.get("SCREENER_DB"),
+            "cwd": os.getcwd(),
+            "seed_exists": seed.exists(),
+            "seed_size": seed.stat().st_size if seed.exists() else 0,
+            "entrypoint_marker": marker,
+        }
+    )
+
+
 import datetime as _dt  # noqa: E402
 
 

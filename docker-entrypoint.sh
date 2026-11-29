@@ -15,6 +15,9 @@ if [ ! -s /app/var/stock.db ] && [ -f /app/seed/stock.db ]; then
   echo "seed db restored to /app/var/stock.db" >&2
 fi
 
+# entrypoint 执行标记(/api/build-info 读,部署排障用)
+date '+%Y-%m-%d %H:%M:%S' > /app/var/entrypoint_ran.txt 2>/dev/null || true
+
 # 写 crontab;失败仅告警不退出——服务可用优先(spec:无 cron 时采集缺失但 API 活着,
 # 勿让容器进崩溃循环)。REFRESH_CRON 须是合法 cron 行:勿整体加引号(控制台粘帖习惯,
 # 会触发此告警路径);命令段避免 % —— vixie-cron 把 % 当换行/stdin 分隔符;值含多行
