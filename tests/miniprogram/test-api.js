@@ -44,6 +44,7 @@ test('retry:true 两次都失败 → reject 同文案，重试恰一次(计数=2
 
 test('传给 transport 的参数含 url=BASE_URL+path 与 timeout', async () => {
   const api = await loadApi();
+  api.setMode('local'); // 本测试断言 local 契约,显式钉住,不随 config 默认 MODE 漂移
   let seen = null;
   api.setTransport((opts) => { seen = opts; return Promise.resolve({ statusCode: 200, data: {} }); });
   await api.request({ path: '/api/market', timeout: 12345 });
