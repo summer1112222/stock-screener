@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 *.pyo
 *.db
+!seed/stock.db   # 种子库是镜像组成部分(无 CFS 降级方案),必须进构建上下文
 *.log
 .venv/
 venv/

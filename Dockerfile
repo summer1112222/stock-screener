@@ -31,6 +31,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends cron curl tzdat
 COPY . .
 RUN mkdir -p /app/var
 
+# 种子库(裁剪后 ~60MB):无 CFS 部署的数据底座,entrypoint 首启空 /app/var 时恢复
+COPY seed /app/seed
+
 COPY docker-entrypoint.sh .
 RUN chmod +x docker-entrypoint.sh
 

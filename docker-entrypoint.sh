@@ -7,6 +7,14 @@ set -e
 
 REFRESH_CRON="${REFRESH_CRON:-10 16 * * * curl -s -X POST http://localhost:8000/api/refresh >>/proc/1/fd/1 2>>/proc/1/fd/2}"
 
+# 首启恢复种子库(无 CFS 降级方案):/app/var/stock.db 空且镜像带种子时复制
+# 发新版本=回种子快照,当天数据由启动 daemon(LHB 补采)+16:10 cron 补齐
+if [ ! -s /app/var/stock.db ] && [ -f /app/seed/stock.db ]; then
+  mkdir -p /app/var
+  cp /app/seed/stock.db /app/var/stock.db
+  echo "seed db restored to /app/var/stock.db" >&2
+fi
+
 # 写 crontab;失败仅告警不退出——服务可用优先(spec:无 cron 时采集缺失但 API 活着,
 # 勿让容器进崩溃循环)。REFRESH_CRON 须是合法 cron 行:勿整体加引号(控制台粘帖习惯,
 # 会触发此告警路径);命令段避免 % —— vixie-cron 把 % 当换行/stdin 分隔符;值含多行
