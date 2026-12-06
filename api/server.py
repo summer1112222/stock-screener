@@ -35,6 +35,9 @@ from backtest import (eval as bt_eval, engine as bt_engine, risk as bt_risk,  # 
                       research as bt_research)
 from backtest import tracker as bt_tracker  # noqa: E402
 from screener.market_style import style_context as _style_context  # noqa: E402
+from data.wealth import collect_products as _wealth_collect_products  # noqa: E402
+from data.wealth import collect_nav as _wealth_collect_nav  # noqa: E402
+from screener.wealth import wealth_rank as _wealth_rank  # noqa: E402
 
 app = FastAPI(title="A股板块/ETF 筛选器(本地)")
 
@@ -58,6 +61,7 @@ def _startup_warm():
     tab 命中缓存秒开。spot 为空(首次部署)则 shortlist 空→no-op,下次 refresh 后补。"""
     _warm_quality_cache_background()
     _backfill_lhb_recent_background()
+    _warm_wealth_nav_background()
 
 # 启动即建表，避免首次访问 /api/* (未经 /api/refresh) 时 "no such table" 500
 db.init_db()
@@ -459,7 +463,63 @@ def refresh():
     report = collector.refresh_all()
     _backfill_lhb_recent_background()
     _warm_quality_cache_background()
+    _warm_wealth_nav_background()
     return _wrap(report)
+
+
+# ==================================================================
+# 理财产品观察 —— 机械排序观察清单,非推荐非保本,业绩基准≠实际收益
+# ==================================================================
+WEALTH_CAND_DISCLAIMER = ("理财产品机械排序观察清单，非推荐非保本承诺，"
+                          "业绩比较基准不代表实际收益和未来表现，理财有风险，"
+                          "盈亏自负")
+
+_wealth_nav_lock = threading.Lock()
+
+
+def _warm_wealth_nav_background():
+    """后台 daemon 补采宁银理财净值公告,不阻塞启动/refresh;已在跑则跳过。
+
+    净值 zip 下载较重(每链接列表页+详情页+zip 三请求)且受官网反爬挑战,
+    放后台绝不阻塞 /api/wealth 请求(死网络下请求仍秒回 DB 排序,
+    不走 quality 尾段 120s AbortError 老路)。失败仅静默(锦上添花)。"""
+    if not _wealth_nav_lock.acquire(blocking=False):
+        return
+
+    def _run():
+        try:
+            _wealth_collect_nav()
+        except Exception:
+            pass
+        finally:
+            _wealth_nav_lock.release()
+    threading.Thread(target=_run, daemon=True, name="warm-wealth-nav").start()
+
+
+@app.get("/api/wealth")
+def wealth(group: str = Query("fixed", description="分档: live|fixed|aggressive"),
+           days_min: int | None = Query(90, description="固收档期限下限(天)"),
+           days_max: int | None = Query(400, description="固收档期限上限(天)"),
+           risk_max: int | None = Query(None, description="风险等级上限1-5"),
+           issuer: str | None = Query(None, description="发行机构精确过滤"),
+           keyword: str | None = Query(None, description="名称/代码包含"),
+           limit: int = Query(50, description="返回行数上限"),
+           refresh: bool = Query(False, description="true=同步强制拉最新快照(~10s)")):
+    """宁波银行在售理财产品三档机械排序(spec: 2026-12-06-nbcb-wealth)。
+
+    数据源为宁波银行官网公开披露接口(零登录态);快照过期时 DB 秒回
+    附 stale 标注(不自动触网防死网络挂起);refresh=true 才同步拉取。"""
+    collect_error = ""
+    if refresh:
+        _n, ok, err = _wealth_collect_products()
+        if not ok and err:
+            collect_error = err
+    result = _wealth_rank(group=group, days_min=days_min, days_max=days_max,
+                          risk_max=risk_max, issuer=issuer, keyword=keyword,
+                          limit=limit)
+    if collect_error:
+        result["collect_error"] = collect_error
+    return _wrap(result, {"cand_disclaimer": WEALTH_CAND_DISCLAIMER})
 
 
 # ==================================================================

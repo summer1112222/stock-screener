@@ -118,6 +118,7 @@
     <button data-tab="quality" type="button">优质筛选</button>
     <button data-tab="analysis" type="button">个股分析</button>
     <button data-tab="etfscreen" type="button">ETF/QDII 筛选</button>
+    <button data-tab="wealth" type="button">理财观察</button>
     <button class="pf-btn" style="margin-left:auto" id="pfOpen" type="button">持仓</button>
     <button class="pf-btn" id="wlOpen" type="button">自选</button>
   </nav>
@@ -370,6 +371,26 @@
     </div>
   </section>
 
+  <section class="tab-panel" data-tab="wealth">
+    <div class="card">
+      <div class="card-t">理财观察 <span style="color:var(--warn);font-weight:400;margin-left:8px">宁波银行在售·机械排序观察清单·非推荐</span></div>
+      <div class="row" style="align-items:flex-end;flex-wrap:wrap;gap:8px">
+        <div class="f"><label>分档</label><select id="wGroup" class="btn ghost" title="活钱=现金类(七日年化)；固收=固收+结构(期限桶内基准分位)；进取=混合及权益+固收+"><option value="live">活钱(现金类)</option><option value="fixed" selected>固收(固收+结构)</option><option value="aggressive">进取(混合/固收+)</option></select></div>
+        <div class="f"><label>期限下限(天)</label><select id="wDaysMin" class="btn ghost"><option>30</option><option>90</option><option selected>180</option><option>365</option></select></div>
+        <div class="f"><label>期限上限(天)</label><select id="wDaysMax" class="btn ghost"><option>180</option><option>270</option><option selected>400</option><option>1095</option></select></div>
+        <div class="f"><label>发行机构</label><select id="wIssuer" class="btn ghost"><option value="" selected>不限</option><option>宁银理财</option><option>浦银理财</option><option>光大理财</option><option>工银理财</option><option>广银理财</option><option>建信理财</option><option>农银理财</option><option>民生理财</option><option>平安理财</option><option>中邮理财</option><option>兴银理财</option><option>中银理财</option><option>华夏理财</option><option>交银理财</option><option>信银理财</option><option>招银理财</option></select></div>
+        <div class="f"><label>风险≤</label><select id="wRiskMax" class="btn ghost"><option value="" selected>不限</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
+        <div class="f"><label>关键词</label><input id="wKeyword" type="text" placeholder="名称/代码" style="width:110px"></div>
+        <button class="btn ghost" id="wRun" type="button">筛选清单</button>
+        <button class="btn ghost" id="wRefresh" type="button" title="同步拉宁波银行官网最新快照(约10秒,受接口限流影响可能更久)">刷新快照</button>
+        <span id="wMsg" style="font-size:12px;color:var(--muted)"></span>
+      </div>
+      <div class="skipped" id="wNote"></div>
+      <div id="wOut" style="margin-top:10px"></div>
+      <div class="disc"><b>理财观察免责</b>：基于宁波银行官网<b>公开披露数据</b>的三档<b>机械排序观察清单，非推荐、非保本承诺</b>。业绩比较基准不是预期收益率，不代表产品的未来表现和实际收益，不构成对产品收益的承诺。净值增强仅覆盖宁银理财自家产品。理财有风险，盈亏自负。</div>
+    </div>
+  </section>
+
   <section class="tab-panel" data-tab="analysis">
     <div class="card">
       <div class="card-t">个股深度分析 <span style="color:var(--warn);font-weight:400;margin-left:8px">多维机械分析·研究优先级·非买卖信号</span></div>
@@ -502,6 +523,7 @@ function ensureTabLoaded(name){
   }
   if(name==='quality'){ qsLoad(); }
   if(name==='etfscreen'){ etfScreenLoad(); }
+  if(name==='wealth'){ wLoad(); }
   if(name==='backtest'){ btRun(); }   // 首次进回测页自动跑默认ETF回测(默认codes有历史),免空白
 }
 function switchTab(name){
@@ -1774,6 +1796,72 @@ function etfScreenRender(){
 document.getElementById('efsRun').onclick=etfScreenLoad;
 document.getElementById('efsMode').onchange=etfScreenLoad;
 document.getElementById('efsUniverse').onchange=etfScreenLoad;
+// ---- 理财观察 tab(宁波银行在售产品三档机械排序,非推荐) ----
+const wState = {raw:null};
+function _wPct(v){return v==null?'—':(+(v*100)).toFixed(2)+'%';}
+function _wN(v){return v==null?'—':v;}   // 缺失列显 '—' 不渲染 NaN/undefined
+function _wWan(v){return v==null?'—':(+v>=1e8?(+v/1e8).toFixed(2)+'亿':(+v/1e4).toFixed(0)+'万');}
+async function wLoad(refresh=false){
+  const g=document.getElementById('wGroup').value;
+  const dmin=document.getElementById('wDaysMin').value;
+  const dmax=document.getElementById('wDaysMax').value;
+  const iss=document.getElementById('wIssuer').value;
+  const rk=document.getElementById('wRiskMax').value;
+  const kw=document.getElementById('wKeyword').value.trim();
+  const btn=document.getElementById(refresh?'wRefresh':'wRun');
+  btn.disabled=true; const t0=Date.now();
+  document.getElementById('wMsg').textContent=(refresh?'同步拉取官网快照(约10s)...':'加载中...');
+  try{
+    const q=new URLSearchParams({group:g,days_min:dmin,days_max:dmax,limit:'50'});
+    if(iss) q.set('issuer',iss);
+    if(rk) q.set('risk_max',rk);
+    if(kw) q.set('keyword',kw);
+    if(refresh) q.set('refresh','true');
+    const r=await fetch(`${API}/api/wealth?`+q.toString());
+    const j=await r.json();
+    wState.raw=j;
+    const dt=((Date.now()-t0)/1000).toFixed(1);
+    document.getElementById('ut').textContent='更新于 '+(j.update_time||'');
+    document.getElementById('wMsg').textContent=`${(j.data?.items||[]).length}/${j.data?.total??0} 只 · 耗时${dt}s`;
+    wRender();
+  }catch(e){
+    document.getElementById('wMsg').textContent='加载失败/超时: '+e;
+  }finally{ btn.disabled=false; }
+}
+function wRender(){
+  const d=(wState.raw?.data)||{};
+  const g=d.group||'fixed';
+  const rows=d.items||[];
+  const note=[];
+  if(d.stale) note.push(`快照为 ${d.fetch_date||'?'} (非今日)·点"刷新快照"同步拉最新`);
+  if(d.collect_error) note.push('采集失败: '+(d.collect_error||'').slice(0,80)+'·已按库内快照排序');
+  if(d.data_coverage && d.data_coverage.nav_total>0) note.push(`宁银净值覆盖 ${d.data_coverage.nav_covered}/${d.data_coverage.nav_total}(其余'—')`);
+  document.getElementById('wNote').textContent=note.join(' · ');
+  if(!rows.length){ document.getElementById('wOut').innerHTML=`<div class="empty">${d.note||'无数据(先点刷新快照)'}</div>`; return; }
+  const isLive=g==='live';
+  const ths=`<tr><th>代码</th><th>名称</th><th>风险</th><th>${isLive?'七日年化':'业绩基准'}</th><th class="num">期限</th><th class="num">起购</th><th>募集截止</th>${isLive?'<th class="num">近一月</th>':'<th class="num">实际年化</th><th class="num">净值波动</th>'}<th>发行机构</th><th>标签</th></tr>`;
+  const trs=rows.map(x=>{
+    const closing=x.ipo_closing?'<span style="color:#DC2626;font-weight:600" title="募集期3天内截止">'+(x.ipo_end||'')+' ⚠临近</span>':(x.ipo_end||'—');
+    const bench=isLive?(x.rate_seven!=null?_wPct(x.rate_seven):'—'):(x.benchmark_show||'—');
+    const label=(x.labels||'').split('||').filter(Boolean).map(s=>`<span style="font-size:10px;border:1px solid var(--dim);border-radius:4px;padding:0 3px;margin-right:3px">${s}</span>`).join('');
+    return `<tr title="${(x.exp_msg||'').replace(/"/g,'&quot;')}" class="clk" data-wealth="${x.code||''}"><td>${x.code||''}</td><td>${x.name||x.short_name||'—'}</td><td>${x.risk_name||'—'}</td><td class="num">${bench}</td><td class="num">${x.deadline_show||'—'}</td><td class="num">${_wWan(x.min_amount)}</td><td>${closing}</td>${isLive?`<td class="num">${x.rate_thirty!=null?_wPct(x.rate_thirty):'—'}</td>`:`<td class="num">${x.real_annual!=null?_wPct(x.real_annual):'—'}</td><td class="num">${x.nav_vol!=null?(+(x.nav_vol*100)).toFixed(2)+'%':'—'}</td>`}<td>${x.issuer||'—'}</td><td>${label}</td></tr>`;
+  }).join('');
+  const gName={live:'活钱(现金类)',fixed:'固收(固收+结构)',aggressive:'进取(混合/固收+)'}[g]||g;
+  document.getElementById('wOut').innerHTML=
+    `<div style="font-size:12px;margin:4px 0"><b>${gName} (${rows.length}/${d.total??rows.length})</b> · ${g==='live'?'七日年化降序,缺则基准兜底':g==='fixed'?'期限桶内基准分位排序(跨桶不可比)':'基准分位排序'}</div>`+
+    `<table><thead>${ths}</thead><tbody>${trs}</tbody></table>`;
+  document.querySelectorAll('#wOut tr.clk').forEach(tr=>tr.onclick=()=>{
+    const code=tr.dataset.wealth;
+    const row=rows.find(x=>x.code===code);
+    if(row&&row.exp_msg){ alert((row.name||'')+'\n业绩基准说明:\n'+row.exp_msg); }
+  });
+}
+document.getElementById('wRun').onclick=()=>wLoad(false);
+document.getElementById('wRefresh').onclick=()=>wLoad(true);
+document.getElementById('wGroup').onchange=()=>wLoad(false);
+document.getElementById('wIssuer').onchange=()=>wLoad(false);
+document.getElementById('wDaysMin').onchange=()=>wLoad(false);
+document.getElementById('wDaysMax').onchange=()=>wLoad(false);
 document.getElementById('qsCombo').onchange=qsLoad;
 document.getElementById('qsResMode').onchange=qsLoad;
 // quality tab 改为懒加载(ensureTabLoaded 触发)，不在页面加载时 fetch
