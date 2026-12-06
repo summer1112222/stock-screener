@@ -2,7 +2,7 @@
   "head": {"H_MSG": "交易成功", "H_RSP_TIME": "1796565686721", "H_STATUS": "000000"},
   "body": {
     "retNum": 3,
-    "turnPageTotalNum": 6,
+    "turnPageTotalNum": 3,
     "list": [
       {
         "riskName": "中低风险", "riskLevel": 2, "taCode": "NY", "taName": "宁银理财",

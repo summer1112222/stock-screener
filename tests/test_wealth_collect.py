@@ -104,7 +104,9 @@ def test_fetch_onsale_pages_fail_whole_batch(monkeypatch, fresh_db):
         i = len(calls)
         calls.append(i)
         if i == 0:
-            return _resp(FIXTURE)
+            resp = json.loads(json.dumps(FIXTURE))
+            resp["body"]["turnPageTotalNum"] = 9  # 宣称还有更多→会翻页
+            return _resp(resp)
         raise requests.ConnectionError("boom on page 2")  # 持续失败
     monkeypatch.setattr(wealth.requests, "post", fake_post)
     monkeypatch.setattr(wealth, "_PAGE_SLEEP", 0)
@@ -132,8 +134,10 @@ def test_fetch_onsale_multi_page_collects_all(monkeypatch):
     """两页各 3 条,第 1 页 retNum==page_size → 翻第 2 页,共 6 条。"""
     p1 = json.loads(json.dumps(FIXTURE))
     p1["body"]["retNum"] = 3
+    p1["body"]["turnPageTotalNum"] = 5  # 5>3 → 翻第 2 页
     p2 = json.loads(json.dumps(FIXTURE))
     p2["body"]["retNum"] = 2
+    p2["body"]["turnPageTotalNum"] = 5
     p2["body"]["list"] = p2["body"]["list"][:2]
     _patch_post(monkeypatch, [p1, p2])
     rows, ok, err = wealth.fetch_onsale_products(page_size=3)
@@ -187,6 +191,19 @@ def test_collect_products_deletes_stale_rows(tmp_path, monkeypatch):
     codes = {r["code"] for r in db.query_rows("wealth_product")}
     assert "GONE1" not in codes  # 旧行清除
     assert codes == {r["prdCode"] for r in FIXTURE["body"]["list"]}
+
+
+def test_fetch_onsale_truncated_page_fails(monkeypatch):
+    """限流截断守卫:首页 retNum<page_size 但 total 远大于 retNum(网关部分
+    返回不报错)→ 整批失败,不得把半量当全量入库(容器实测 73/2500)。"""
+    truncated = json.loads(json.dumps(FIXTURE))
+    truncated["body"]["retNum"] = 3
+    truncated["body"]["turnPageTotalNum"] = 2500  # 3 << 2500
+    _patch_post(monkeypatch, [truncated])
+    rows, ok, err = wealth.fetch_onsale_products(page_size=500)
+    assert ok is False
+    assert rows == []
+    assert "3/2500" in err or "截断" in err
 
 
 def test_collect_products_upserts(tmp_path, monkeypatch):

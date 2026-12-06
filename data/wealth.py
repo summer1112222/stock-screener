@@ -176,6 +176,7 @@ def fetch_onsale_products(page_size: int = 500,
     绝不返回半量(防半量快照被排序层当成全集)。
     """
     all_rows: list[dict] = []
+    total = 0
     for page in range(1, max_pages + 1):
         lst, total, ok, err = _onsale_page(page, page_size)
         if not ok:
@@ -186,6 +187,11 @@ def fetch_onsale_products(page_size: int = 500,
         if len(all_rows) >= int(total or 0) > 0:
             break
         time.sleep(_PAGE_SLEEP)
+    # 限流截断守卫(容器实测 73/2500 不报错):宣称 total 远大于实取行数
+    # → 数据不完整,整批作废诚实失败(勿把半量当全量入库排序)
+    if total and len(all_rows) < int(total):
+        return [], False, (f"接口宣称{int(total)}条仅取到{len(all_rows)}条"
+                           f"(疑似限流截断,稍后重试)")
     return all_rows, True, ""
 
 
