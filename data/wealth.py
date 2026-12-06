@@ -15,10 +15,15 @@
 接口限流(实测):连续快速请求触发 SSL handshake failure,
 分页间 _PAGE_SLEEP 秒间隔(测试 monkeypatch 为 0)。
 """
+import io
+import re
 import time
 import uuid
+import zipfile
 from datetime import date
+from urllib.parse import urljoin
 
+import pandas as pd
 import requests
 
 import data.db as db
@@ -195,3 +200,142 @@ def collect_products() -> tuple[int, bool, str]:
         return 0, False, err
     n = db.upsert_rows("wealth_product", rows)
     return n, True, ""
+
+
+# ==================================================================
+# 宁银理财净值公告采集(spec §3.3)——仅覆盖宁银自家产品;代销他家净值缺失
+# 诚实 None(排序层 data_coverage 标注)。
+# 官网 zip 附件下载受 EO_Bot JS 反爬挑战(requests 无法执行 JS 种 cookie),
+# 真网可能整体失败——按 (0, False, err) 诚实返回,不阻塞产品列表主功能。
+# ==================================================================
+_NAV_LIST_URL = ("https://www.nbcb.com.cn/individual_client/grlccp/"
+                 "xxpl/jzgg/")
+_NAV_SLEEP = 1.5  # 链接间间隔(同域限流防护,测试置 0)
+_LINK_RE = re.compile(r'href=["\']([^"\']*?jzgg/\d{6}/t\d+_\d+\.shtml)["\']')
+_ZIP_RE = re.compile(r'href=["\']([^"\']*?W\d+\.zip)["\']')
+
+# zip 内表列名 → 规范列(宽松别名,真实结构待真网联调校准)
+_NAV_COL_ALIASES = {
+    "code": ("产品代码", "产品登记编码", "代码", "产品编码", "登记编码"),
+    "name": ("产品名称", "产品简称", "名称", "简称"),
+    "nav_date": ("净值日期", "估值日期", "公告日期", "日期"),
+    "unit_nav": ("单位净值", "份额净值", "最新净值"),
+    "cum_nav": ("累计净值", "累计单位净值"),
+    "seven_day_yield": ("七日年化收益率", "七日年化", "7日年化", "七日年化(%)"),
+}
+
+
+def _pct_num(v):
+    """七日年化列清洗:'2.85%'→0.0285;纯数值原样;坏值 None。"""
+    if v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    s = str(v).strip().replace("％", "%")
+    if not s or s == "--":
+        return None
+    try:
+        return float(s.rstrip("%")) / 100 if "%" in s else float(s)
+    except ValueError:
+        return None
+
+
+def _map_nav_columns(df: pd.DataFrame) -> pd.DataFrame:
+    """按别名把公告表列名映射到规范列;未命中的列丢弃。"""
+    rename = {}
+    for col in df.columns:
+        key = str(col).strip()
+        for std, aliases in _NAV_COL_ALIASES.items():
+            if std in rename:
+                continue
+            if key in aliases:
+                rename[col] = std
+                break
+    return df.rename(columns=rename)
+
+
+def _parse_nav_table(name: str, raw: bytes) -> list[dict]:
+    """zip 内单个表文件 → wealth_nav 行(空/解析失败返 [])。"""
+    low = name.lower()
+    if low.endswith(".csv"):
+        df = pd.read_csv(io.BytesIO(raw), encoding="utf-8-sig")
+    elif low.endswith((".xlsx", ".xls")):
+        df = pd.read_excel(io.BytesIO(raw))
+    else:
+        return []
+    df = _map_nav_columns(df)
+    if "code" not in df.columns or "nav_date" not in df.columns:
+        return []
+    rows = []
+    for _, r in df.iterrows():
+        nav_date = pd.to_datetime(r.get("nav_date"), errors="coerce")
+        if pd.isna(nav_date):
+            continue
+        rows.append({
+            "code": str(r.get("code", "")).strip() or None,
+            "nav_date": nav_date.strftime("%Y-%m-%d"),
+            "unit_nav": _num(r.get("unit_nav")),
+            "cum_nav": _num(r.get("cum_nav")),
+            "seven_day_yield": _pct_num(r.get("seven_day_yield")),
+            "issuer": "宁银理财",
+            "source": "nbcb官网",
+        })
+    return [r for r in rows if r["code"]]
+
+
+def _nav_headers() -> dict:
+    return {"user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                          "AppleWebKit/537.36 (KHTML, like Gecko) "
+                          "Chrome/158.0.0.0 Safari/537.36"}
+
+
+def collect_nav(max_links: int = 10) -> tuple[int, bool, str]:
+    """净值公告列表页 → 详情页 zip → 解压入库 → (行数, ok, err)。
+
+    单链接失败跳过记 err;至少一链接成功即 ok=True。全失败 (0, False, err)。
+    幂等(PK code+nav_date REPLACE),重跑不重复。
+    """
+    db.init_db()
+    try:
+        r = requests.get(_NAV_LIST_URL, headers=_nav_headers(),
+                         timeout=_TIMEOUT)
+        r.encoding = "utf-8"
+        # 抓完整 href 路径(绝对/相对均可),urljoin 正确拼 base
+        links = [m if m.startswith("http") else urljoin(_NAV_LIST_URL, m)
+                 for m in dict.fromkeys(_LINK_RE.findall(r.text))]
+        links = links[:max_links]
+    except Exception as e:
+        return 0, False, f"净值公告列表页失败: {type(e).__name__}: {e}"
+    if not links:
+        return 0, False, "净值公告列表页无链接(页面结构变化?)"
+
+    total = 0
+    errs = []
+    for link in links:
+        page_url = urljoin(_NAV_LIST_URL, link)
+        try:
+            pr = requests.get(page_url, headers=_nav_headers(),
+                              timeout=_TIMEOUT)
+            pr.encoding = "utf-8"
+            m = _ZIP_RE.search(pr.text)
+            if not m:
+                errs.append(f"{link}: 无 zip 附件")
+                continue
+            zip_url = urljoin(page_url, m.group(1))
+            zr = requests.get(zip_url, headers=_nav_headers(),
+                              timeout=_TIMEOUT)
+            zf = zipfile.ZipFile(io.BytesIO(zr.content))
+            table_names = [x for x in zf.namelist()
+                           if x.lower().endswith((".csv", ".xlsx", ".xls"))]
+            rows = []
+            for tname in table_names:
+                rows.extend(_parse_nav_table(tname, zf.read(tname)))
+            if rows:
+                total += db.upsert_rows("wealth_nav", rows)
+            else:
+                errs.append(f"{link}: zip 无可解析净值行")
+        except Exception as e:
+            errs.append(f"{link}: {type(e).__name__}: {e}")
+        time.sleep(_NAV_SLEEP)
+    ok = total > 0
+    return total, ok, "; ".join(errs)[:500] if errs else ""
