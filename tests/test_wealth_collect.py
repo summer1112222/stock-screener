@@ -161,6 +161,34 @@ def test_fetch_onsale_retries_transient_ssl(monkeypatch):
     assert len(calls) == 3  # 前两次失败,第三次成功
 
 
+def test_parse_product_percent_rates():
+    """Review I4: rateSeven 带百分号字符串 → 归一为小数(纯数值原样)。"""
+    item = dict(FIXTURE["body"]["list"][0])
+    item["rateSeven"] = "2.85%"
+    item["rateThirty"] = "2.85"
+    row = wealth._parse_product(item)
+    assert row["rate_seven"] == 0.0285
+    assert row["rate_thirty"] == 2.85
+
+
+def test_collect_products_deletes_stale_rows(tmp_path, monkeypatch):
+    """Review I2: spot 型全量快照——成功采集后清掉非本 fetch_date 的旧行,
+    防已下架/募集结束产品永久残留继续参与排序。"""
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "t.db")
+    db.init_db()
+    from datetime import date as _d, timedelta as _td
+    yesterday = (_d.today() - _td(days=1)).isoformat()
+    db.upsert_rows("wealth_product", [dict(
+        code="GONE1", name="已下架", product_class="1", fetch_date=yesterday,
+        per_use_limit=1e6)])
+    _patch_post(monkeypatch, [FIXTURE])
+    n, ok, err = wealth.collect_products()
+    assert ok is True
+    codes = {r["code"] for r in db.query_rows("wealth_product")}
+    assert "GONE1" not in codes  # 旧行清除
+    assert codes == {r["prdCode"] for r in FIXTURE["body"]["list"]}
+
+
 def test_collect_products_upserts(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "t.db")
     db.init_db()

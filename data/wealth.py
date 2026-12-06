@@ -30,9 +30,9 @@ import data.db as db
 
 _ONSALE_URL = "https://e.nbcb.com.cn/zhongtai/finance/prds/p-onsale-channel"
 _TIMEOUT = 20
-_PAGE_SLEEP = 2.0  # 分页间隔(限流防护,测试置 0)
+_PAGE_SLEEP = 10.0  # 分页间隔(限流实测:2s 会被拒,10s 稳定过,5页全量≈50s)
 _PAGE_RETRIES = 3  # 页级重试次数(瞬时 SSL 拒绝实测常见,指数退避)
-_RETRY_BACKOFF = (2.0, 4.0, 8.0)
+_RETRY_BACKOFF = (10.0, 20.0, 30.0)
 
 
 def _today() -> str:
@@ -125,8 +125,8 @@ def _parse_product(item: dict) -> dict:
         "end_date": item.get("endDate"),
         "tot_limit": _num(item.get("totLimit")),
         "per_use_limit": _num(item.get("perUseLimit")),
-        "rate_seven": _num(item.get("rateSeven")),
-        "rate_thirty": _num(item.get("rateThirty")),
+        "rate_seven": _pct_num(item.get("rateSeven")),
+        "rate_thirty": _pct_num(item.get("rateThirty")),
         "max_retract": _num(item.get("maxRetract")),
         "labels": item.get("prdLabel"),
         "exp_msg": item.get("expMsg"),
@@ -183,7 +183,7 @@ def fetch_onsale_products(page_size: int = 500,
         all_rows.extend(_parse_product(x) for x in lst)
         if len(lst) < page_size:
             break
-        if len(all_rows) >= total > 0:
+        if len(all_rows) >= int(total or 0) > 0:
             break
         time.sleep(_PAGE_SLEEP)
     return all_rows, True, ""
@@ -199,6 +199,13 @@ def collect_products() -> tuple[int, bool, str]:
     if not ok:
         return 0, False, err
     n = db.upsert_rows("wealth_product", rows)
+    # spot 型全量快照:成功采集后清除非本次快照的旧行(Review I2)——
+    # 已下架/募集结束的产品不残留继续参与排序(per_use_limit 不刷新会
+    # 永远通过售罄过滤);DELETE 与 upsert 同线程串行,无并发写锁问题。
+    with db.get_conn() as conn:
+        conn.execute("DELETE FROM wealth_product WHERE fetch_date != ?",
+                     (_today(),))
+        conn.commit()
     return n, True, ""
 
 
@@ -258,7 +265,7 @@ def _parse_nav_table(name: str, raw: bytes) -> list[dict]:
     """zip 内单个表文件 → wealth_nav 行(空/解析失败返 [])。"""
     low = name.lower()
     if low.endswith(".csv"):
-        df = pd.read_csv(io.BytesIO(raw), encoding="utf-8-sig")
+        df = pd.read_csv(io.BytesIO(raw), encoding="utf-8-sig", dtype=str)
     elif low.endswith((".xlsx", ".xls")):
         df = pd.read_excel(io.BytesIO(raw))
     else:

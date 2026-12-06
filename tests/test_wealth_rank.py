@@ -151,6 +151,16 @@ def test_ipo_closing(fresh_db):
     assert items["NC"]["ipo_closing"] is False
 
 
+def test_keyword_literal_not_regex(fresh_db):
+    """Review I1: keyword 含正则元字符(如括号)按字面过滤,不得 re.error 500。"""
+    db.upsert_rows("wealth_product", [
+        _product("K1", name="宁欣日开(固收)18号"),
+        _product("K2", name="晶耀封闭式267号"),
+    ])
+    out = swealth.wealth_rank(group="fixed", keyword="(固收)")
+    assert {x["code"] for x in out["items"]} == {"K1"}
+
+
 def test_empty_db_returns_empty(fresh_db):
     out = swealth.wealth_rank(group="fixed")
     assert out["items"] == []

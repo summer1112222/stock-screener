@@ -111,10 +111,14 @@ def wealth_rank(group: str = "fixed", days_min: int = 90, days_max: int = 400,
         df = df[df["issuer"] == issuer]
     if keyword:
         kw = str(keyword).lower()
-        mask = (df["name"].astype(str).str.lower().str.contains(kw, na=False)
+        # regex=False: keyword 来自前端自由输入,含正则元字符按字面匹配
+        # (Review I1 防御,当前 pandas 3.0 未复现 500 但跨版本不赌)
+        mask = (df["name"].astype(str).str.lower()
+                .str.contains(kw, na=False, regex=False)
                 | df["short_name"].astype(str).str.lower().str.contains(
-                    kw, na=False)
-                | df["code"].astype(str).str.lower().str.contains(kw, na=False))
+                    kw, na=False, regex=False)
+                | df["code"].astype(str).str.lower().str.contains(
+                    kw, na=False, regex=False))
         df = df[mask]
 
     out["total"] = len(df)
@@ -168,5 +172,7 @@ def wealth_rank(group: str = "fixed", days_min: int = 90, days_max: int = 400,
 
     if limit and limit > 0:
         df = df.head(limit)
+    elif limit is not None and limit <= 0:
+        df = df.head(50)  # 负/零值钳到默认,防 limit=-1 全表倾泻(Review M6)
     out["items"] = _nan_none(df)
     return out

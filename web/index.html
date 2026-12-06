@@ -382,7 +382,7 @@
         <div class="f"><label>风险≤</label><select id="wRiskMax" class="btn ghost"><option value="" selected>不限</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
         <div class="f"><label>关键词</label><input id="wKeyword" type="text" placeholder="名称/代码" style="width:110px"></div>
         <button class="btn ghost" id="wRun" type="button">筛选清单</button>
-        <button class="btn ghost" id="wRefresh" type="button" title="同步拉宁波银行官网最新快照(约10秒,受接口限流影响可能更久)">刷新快照</button>
+        <button class="btn ghost" id="wRefresh" type="button" title="同步拉宁波银行官网最新快照(约1分钟,受接口限流分页间隔约束)">刷新快照</button>
         <span id="wMsg" style="font-size:12px;color:var(--muted)"></span>
       </div>
       <div class="skipped" id="wNote"></div>
@@ -1817,7 +1817,12 @@ async function wLoad(refresh=false){
     if(rk) q.set('risk_max',rk);
     if(kw) q.set('keyword',kw);
     if(refresh) q.set('refresh','true');
-    const r=await fetch(`${API}/api/wealth?`+q.toString());
+    // refresh 同步拉快照最坏可达数分钟(限流分页间隔+重试),AbortController
+    // 120s 挡住前端等待;超时后后端采集继续完成写库,下次请求即用新快照
+    const ctrl=new AbortController();
+    const abortT=setTimeout(()=>ctrl.abort(),120000);
+    const r=await fetch(`${API}/api/wealth?`+q.toString(),{signal:ctrl.signal});
+    clearTimeout(abortT);
     const j=await r.json();
     wState.raw=j;
     const dt=((Date.now()-t0)/1000).toFixed(1);

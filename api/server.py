@@ -508,7 +508,9 @@ def wealth(group: str = Query("fixed", description="分档: live|fixed|aggressiv
     """宁波银行在售理财产品三档机械排序(spec: 2026-12-06-nbcb-wealth)。
 
     数据源为宁波银行官网公开披露接口(零登录态);快照过期时 DB 秒回
-    附 stale 标注(不自动触网防死网络挂起);refresh=true 才同步拉取。"""
+    附 stale 标注(不自动触网防死网络挂起);refresh=true 同步拉取——
+    受接口限流分页间隔(10s/页)约束实际约 1 分钟,前端 AbortController
+    120s 兜底,超时后采集仍在后台完成写库。"""
     collect_error = ""
     if refresh:
         _n, ok, err = _wealth_collect_products()
