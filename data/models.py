@@ -385,6 +385,50 @@ CREATE TABLE IF NOT EXISTS market_daily (
     err TEXT,
     ts TEXT
 );
+
+-- 宁波银行在售理财产品快照(spot 型,全量替换 upsert,设计见
+-- docs/superpowers/specs/2026-12-06-nbcb-wealth-design.md)
+CREATE TABLE IF NOT EXISTS wealth_product (
+    code TEXT PRIMARY KEY,
+    name TEXT,
+    short_name TEXT,
+    ta_code TEXT,
+    issuer TEXT,
+    risk_level INTEGER,
+    risk_name TEXT,
+    product_class TEXT,
+    type_name TEXT,
+    benchmark_num REAL,
+    benchmark_show TEXT,
+    benchmark_low REAL,
+    benchmark_high REAL,
+    deadline_days INTEGER,
+    deadline_show TEXT,
+    min_amount REAL,
+    ipo_start TEXT,
+    ipo_end TEXT,
+    end_date TEXT,
+    tot_limit REAL,
+    per_use_limit REAL,
+    rate_seven REAL,
+    rate_thirty REAL,
+    max_retract REAL,
+    labels TEXT,
+    exp_msg TEXT,
+    fetch_date TEXT
+);
+
+-- 宁银理财产品净值序列(仅宁银理财自家产品,官网公告 zip 解析入库)
+CREATE TABLE IF NOT EXISTS wealth_nav (
+    code TEXT NOT NULL,
+    nav_date TEXT NOT NULL,
+    unit_nav REAL,
+    cum_nav REAL,
+    seven_day_yield REAL,
+    issuer TEXT,
+    source TEXT,
+    PRIMARY KEY (code, nav_date)
+);
 """
 
 # 历史日线规范字段集(按表区分主键列名)
@@ -412,6 +456,22 @@ LIST_TRACK_FIELDS = {
     "ret_k1", "ret_k3", "ret_k5", "filled_ts", "ts",
 }
 
+# 宁波银行在售理财产品快照字段集(公开披露接口机械采集,非投资建议)
+WEALTH_PRODUCT_FIELDS = {
+    "code", "name", "short_name", "ta_code", "issuer", "risk_level",
+    "risk_name", "product_class", "type_name", "benchmark_num",
+    "benchmark_show", "benchmark_low", "benchmark_high", "deadline_days",
+    "deadline_show", "min_amount", "ipo_start", "ipo_end", "end_date",
+    "tot_limit", "per_use_limit", "rate_seven", "rate_thirty",
+    "max_retract", "labels", "exp_msg", "fetch_date",
+}
+
+# 宁银理财净值序列字段集(PK code+nav_date 幂等 REPLACE)
+WEALTH_NAV_FIELDS = {
+    "code", "nav_date", "unit_nav", "cum_nav", "seven_day_yield",
+    "issuer", "source",
+}
+
 # 表名 ↔ 规范字段集
 TABLE_FIELDS = {
     "industry_board": BOARD_FIELDS,
@@ -430,4 +490,6 @@ TABLE_FIELDS = {
     "list_track": LIST_TRACK_FIELDS,
     "factor_definition": FACTOR_DEFINITION_FIELDS,
     "factor_snapshot": FACTOR_SNAPSHOT_FIELDS,
+    "wealth_product": WEALTH_PRODUCT_FIELDS,
+    "wealth_nav": WEALTH_NAV_FIELDS,
 }
