@@ -1,0 +1,42 @@
+{
+  "head": {"H_MSG": "交易成功", "H_RSP_TIME": "1796565686721", "H_STATUS": "000000"},
+  "body": {
+    "retNum": 3,
+    "turnPageTotalNum": 6,
+    "list": [
+      {
+        "riskName": "中低风险", "riskLevel": 2, "taCode": "NY", "taName": "宁银理财",
+        "prdCode": "ZJN2610267A", "prdName": "宁银理财 | 晶耀固定收益类封闭式人民币理财267号-A",
+        "prdShortName": "晶耀封闭式267号-A", "prdClassify": "2", "typeName": "非保本浮动收益类",
+        "yieId": "2.20%", "yieldNum": "0.0220", "expectedRateShow": "2.20%", "bmkMsg": "2.20%",
+        "prdDeadlineSort": 397, "prdDeadlineSortInt": 397, "prdDeadlineShow": "397天",
+        "pfirstAmt": 100000, "ipoStartDate": "2026-12-03", "ipoEndDate": "2026-12-09",
+        "endDate": "2028-01-11", "totLimit": 900000000, "perUseLimit": 105926115,
+        "adjustUseLimit": 0, "rateSeven": "--", "rateThirty": "--", "maxRetract": null,
+        "prdLabel": "非标加持", "expMsg": "业绩比较基准不是预期收益率，不代表产品的未来表现和实际收益，不构成对产品收益的承诺。"
+      },
+      {
+        "riskName": "中低风险", "riskLevel": 2, "taCode": "66", "taName": "浦银理财",
+        "prdCode": "2501261494", "prdName": "浦银理财 | 季季鑫封闭式680号",
+        "prdShortName": "季季鑫封闭式680号A", "prdClassify": "1", "typeName": "非保本浮动收益类",
+        "yieId": "2.15%-2.35%", "yieldNum": "0.0235", "expectedRateShow": "2.15%-2.35%", "bmkMsg": "2.15%-2.35%",
+        "prdDeadlineSort": 180, "prdDeadlineSortInt": 180, "prdDeadlineShow": "180天",
+        "pfirstAmt": 1, "ipoStartDate": "2026-12-02", "ipoEndDate": "2026-12-08",
+        "endDate": "2027-06-07", "totLimit": 99999999999.99, "perUseLimit": 162434719.51,
+        "adjustUseLimit": 0, "rateSeven": "--", "rateThirty": "--", "maxRetract": null,
+        "prdLabel": null, "expMsg": "业绩比较基准不是预期收益率，不代表产品的未来表现和实际收益。"
+      },
+      {
+        "riskName": "中低风险", "riskLevel": 2, "taCode": "NY", "taName": "宁银理财",
+        "prdCode": "ZXC26100028", "prdName": "宁银理财 | 宁享安和固定收益类封闭式理财28号",
+        "prdShortName": "宁享安和封闭式28号", "prdClassify": "5", "typeName": "非保本浮动收益类",
+        "yieId": "2.62%", "yieldNum": "0.0262", "expectedRateShow": "2.62%", "bmkMsg": "2.62%",
+        "prdDeadlineSort": 1092, "prdDeadlineSortInt": 1092, "prdDeadlineShow": "1092天",
+        "pfirstAmt": 1, "ipoStartDate": "2026-11-26", "ipoEndDate": "2026-12-09",
+        "endDate": "2029-12-06", "totLimit": 900000000, "perUseLimit": 37309836.17,
+        "adjustUseLimit": 0, "rateSeven": "--", "rateThirty": "--", "maxRetract": null,
+        "prdLabel": "非标加持||权益仓位上限5%", "expMsg": "业绩比较基准不是预期收益率。"
+      }
+    ]
+  }
+}
