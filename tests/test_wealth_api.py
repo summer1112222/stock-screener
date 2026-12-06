@@ -8,8 +8,6 @@ from fastapi.testclient import TestClient
 import pytest
 
 import api.server as server
-import data.wealth as dwealth
-import screener.wealth as swealth
 from api.server import app
 
 client = TestClient(app)
@@ -76,7 +74,7 @@ def test_wealth_route_refresh_triggers_collect(mock_rank, monkeypatch):
     assert r.status_code == 200
     assert len(calls) == 1
     # refresh 缺省不触发
-    r2 = client.get("/api/wealth")
+    client.get("/api/wealth")
     assert len(calls) == 1
 
 

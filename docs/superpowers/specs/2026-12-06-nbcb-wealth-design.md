@@ -49,7 +49,7 @@ Content-Type: application/json;charset=UTF-8
 - body：`{"turnPageBeginPos":1,"turnPageShowNum":"500","prdNameOrCode":"","offSet":1,"currPage":1}`。
 - 响应**明文 JSON**：`head.H_STATUS=="000000"` 为成功；`body.turnPageTotalNum` 总数、`body.retNum` 本页条数、`body.list[]` 产品数组。
 - 分页 500/页实测返回 500 条，全量 2199 条 = 5 次请求。
-- **服务端筛选参数**（也可全量拉回本地过滤；全量更简单，拉回后本地过滤）：`prdClassify`（"0"现金类/"1"固收类/"2"混合及权益/"3"结构性）、`riskLevel`（"1"~"5"）、`ipoType`（"0"公募/"1"私募）、`prdSaleState`（"0"预售/"1"在售）、`taCode`（发行机构）、`prdNameOrCode`（关键词）。
+- **服务端筛选参数必须放 query string**（实测：body 里的被服务端忽略，四值同返全量；prdSaleState 甚至 query 也无效）——采集按无筛选全量拉回，分档在排序层按响应字段本地过滤。响应 `product_class` 实测值域 **0现金/1固收/2混合及权益/3结构性/5固收+（100 只，标签含权益仓位中枢）**。
 
 **关键字段映射（响应 → 入库列）**：
 
@@ -126,9 +126,10 @@ CREATE TABLE IF NOT EXISTS wealth_nav (
 
 `wealth_rank(group, days_min, days_max, risk_max, issuer, keyword, limit) -> dict`，纯读库：
 
-- **活钱档** `group=live`：过滤 `product_class="0"`（现金类）为准（`risk_level` 另作可选过滤参数）；实施首日统计现金类 vs risk_level≤2 两规则的集合差异，若现金类桶过窄再评估加宽（结论记入 plan）；排序键 = `rate_seven`（列表直给）降序，缺则 `benchmark_num`；附 `rate_thirty`、起购、可售额度。
+- **活钱档** `group=live`：过滤 `product_class=="0"`（现金类，实测 723 只）为准（`risk_level` 另作可选过滤参数）；实施首日统计现金类 vs risk_level≤2 两规则的集合差异，若现金类桶过窄再评估加宽（结论记入 plan）；排序键 = `rate_seven`（列表直给）降序，缺则 `benchmark_num`；附 `rate_thirty`、起购、可售额度。
+- **固收档**（实测 1326+25 只）：过滤 `product_class in ("1","3")`（修正：实施期实测响应含值域 "5"，归进取档）
 - **固收档** `group=fixed`：过滤固收+结构；参数 `days_min/days_max` 期限区间过滤（默认 90~400 天）；排序键 = **同期限桶内 benchmark rank-pct**（期限桶：≤180 / 181~400 / >400 天三桶，桶内横截面分位，避免拿 3 年期限的产品和 180 天的比基准）+ 募集期截止临近（ipo_end − today ≤ 3 天）标注 `ipo_closing=True`；宁银产品 join `wealth_nav`，**净值点 ≥20 才附 `real_annual`（实际年化，按可用窗口）与 `nav_vol`（净值波动）**，不足 20 点诚实 None（净值从首用日积累，见非目标）。
-- **进取档** `group=aggressive`：过滤混合及权益；排序键 = benchmark rank-pct（有 maxRettract 的附上）。
+- **进取档** `group=aggressive`：过滤 `product_class in ("2","5")`（修正：实测 "5"=固收+/策略增强 100 只含权益仓位标签，归进取共 125 只）；排序键 = benchmark rank-pct（有 maxRetract 的附上）。
 - 三档共用：issuer 过滤、keyword 过滤、缺失列诚实 None；响应附每档 `data_coverage`（宁银净值覆盖数/总数）；`fetch_date` 非 today 时 **DB 秒回 + `stale=True` 标注（不自动触网，防死网络挂起）**，前端给"刷新"按钮。
 
 ### 4.4 API `/api/wealth`
