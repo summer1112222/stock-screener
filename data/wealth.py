@@ -139,15 +139,19 @@ def _parse_product(item: dict, fetch_date: str) -> dict:
 def _onsale_page(curr_page: int, page_size: int) -> tuple[list, int, bool, str]:
     """单页请求 → (list, total, ok, err)。
 
+    翻页由 turnPageBeginPos(起始行号)控制——实测 offSet 参数对网关
+    无效,固定 BeginPos=1 会每页拉同一批数据(500 唯一 code×5 页重复)。
+
     页级重试:瞬时失败(SSL 拒绝/超时,限流冷却实测)指数退避重试
     _PAGE_RETRIES 次;网关非 000000 属业务失败不重试。
     """
+    begin_pos = (curr_page - 1) * page_size + 1  # 起始行号
     query = {
-        "turnPageBeginPos": 1, "turnPageShowNum": page_size,
+        "turnPageBeginPos": begin_pos, "turnPageShowNum": page_size,
         "prdNameOrCode": "", "offSet": curr_page, "currPage": curr_page,
     }
     body = {
-        "turnPageBeginPos": 1, "turnPageShowNum": str(page_size),
+        "turnPageBeginPos": begin_pos, "turnPageShowNum": str(page_size),
         "prdNameOrCode": "", "offSet": curr_page, "currPage": curr_page,
     }
     last_err = ""

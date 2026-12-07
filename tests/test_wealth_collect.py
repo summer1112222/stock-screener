@@ -40,7 +40,7 @@ def _patch_post(monkeypatch, pages):
 
     def fake_post(url, params=None, json=None, headers=None, timeout=None):
         i = len(calls)
-        calls.append(url)
+        calls.append((url, params))
         item = pages[i] if i < len(pages) else pages[-1]
         if isinstance(item, Exception):
             raise item
@@ -143,6 +143,24 @@ def test_fetch_onsale_multi_page_collects_all(monkeypatch):
     rows, ok, err = wealth.fetch_onsale_products(page_size=3)
     assert ok is True
     assert len(rows) == 5
+
+
+def test_fetch_onsale_pagination_begin_pos(monkeypatch):
+    """翻页参数守卫:turnPageBeginPos=起始行号(实测网关翻页由它控制,
+    offSet 无效——固定 BeginPos=1 会每页拉同一批 500 条,2500 行实为
+    500 唯一 code×5 页重复 REPLACE)。"""
+    p1 = json.loads(json.dumps(FIXTURE))
+    p1["body"]["retNum"] = 3
+    p1["body"]["turnPageTotalNum"] = 5
+    p2 = json.loads(json.dumps(FIXTURE))
+    p2["body"]["retNum"] = 2
+    p2["body"]["turnPageTotalNum"] = 5
+    p2["body"]["list"] = p2["body"]["list"][:2]
+    calls = _patch_post(monkeypatch, [p1, p2])
+    wealth.fetch_onsale_products(page_size=3)
+    assert len(calls) == 2
+    assert calls[0][1]["turnPageBeginPos"] == 1      # 第 1 页起始行 1
+    assert calls[1][1]["turnPageBeginPos"] == 4      # 第 2 页起始行 = (2-1)*3+1
 
 
 # ---------- collect_products ----------
