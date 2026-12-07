@@ -54,7 +54,7 @@ def _patch_post(monkeypatch, pages):
 # ---------- _parse_product ----------
 
 def test_parse_product_single_benchmark():
-    row = wealth._parse_product(FIXTURE["body"]["list"][0])
+    row = wealth._parse_product(FIXTURE["body"]["list"][0], "2026-12-07")
     assert row["code"] == "ZJN2610267A"
     assert row["benchmark_low"] == 0.022
     assert row["benchmark_high"] == 0.022
@@ -71,7 +71,7 @@ def test_parse_product_single_benchmark():
 
 
 def test_parse_product_range_benchmark():
-    row = wealth._parse_product(FIXTURE["body"]["list"][1])
+    row = wealth._parse_product(FIXTURE["body"]["list"][1], "2026-12-07")
     assert row["benchmark_low"] == 0.0215
     assert row["benchmark_high"] == 0.0235
     assert row["benchmark_show"] == "2.15%-2.35%"
@@ -79,7 +79,7 @@ def test_parse_product_range_benchmark():
 
 
 def test_parse_product_dash_rates():
-    row = wealth._parse_product(FIXTURE["body"]["list"][2])
+    row = wealth._parse_product(FIXTURE["body"]["list"][2], "2026-12-07")
     assert row["rate_seven"] is None
     assert row["rate_thirty"] is None
     assert row["labels"] == "非标加持||权益仓位上限5%"
@@ -170,7 +170,7 @@ def test_parse_product_percent_rates():
     item = dict(FIXTURE["body"]["list"][0])
     item["rateSeven"] = "2.85%"
     item["rateThirty"] = "2.85"
-    row = wealth._parse_product(item)
+    row = wealth._parse_product(item, "2026-12-07")
     assert row["rate_seven"] == 0.0285
     assert row["rate_thirty"] == 2.85
 
@@ -204,6 +204,24 @@ def test_fetch_onsale_truncated_page_fails(monkeypatch):
     assert ok is False
     assert rows == []
     assert "3/2500" in err or "截断" in err
+
+
+def test_fetch_onsale_fixed_fetch_date(monkeypatch):
+    """跨午夜守卫:fetch_date 由批次快照统一传入,页间不得各自现取
+    (实测:午夜跨页采集 2000 行 12-06+500 行 12-07,DELETE 非今日误删 2000)。"""
+    p1 = json.loads(json.dumps(FIXTURE))
+    p1["body"]["retNum"] = 3
+    p1["body"]["turnPageTotalNum"] = 5
+    p2 = json.loads(json.dumps(FIXTURE))
+    p2["body"]["retNum"] = 2
+    p2["body"]["turnPageTotalNum"] = 5
+    p2["body"]["list"] = p2["body"]["list"][:2]
+    _patch_post(monkeypatch, [p1, p2])
+    rows, ok, err = wealth.fetch_onsale_products(page_size=3,
+                                                  fetch_date="2026-12-06")
+    assert ok is True
+    assert len(rows) == 5
+    assert all(r["fetch_date"] == "2026-12-06" for r in rows)
 
 
 def test_collect_products_upserts(tmp_path, monkeypatch):

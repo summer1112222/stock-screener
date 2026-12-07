@@ -97,9 +97,11 @@ def _parse_benchmark(show: str | None, num):
     return None, None
 
 
-def _parse_product(item: dict) -> dict:
+def _parse_product(item: dict, fetch_date: str) -> dict:
     """接口单条产品 → wealth_product 行(spec §3.1 字段映射表)。
 
+    fetch_date 由批次快照统一传入(跨午夜守卫:页间各自现取日期会
+    导致 DELETE 非当日时误删午夜前的页,实测丢 2000/2500 行)。
     pfirstAmt 单位未定(样本 100000 与 1 两档,spec §5),原样存不换算。
     """
     low, high = _parse_benchmark(item.get("yieId"), item.get("yieldNum"))
@@ -130,7 +132,7 @@ def _parse_product(item: dict) -> dict:
         "max_retract": _num(item.get("maxRetract")),
         "labels": item.get("prdLabel"),
         "exp_msg": item.get("expMsg"),
-        "fetch_date": _today(),
+        "fetch_date": fetch_date,
     }
 
 
@@ -168,20 +170,24 @@ def _onsale_page(curr_page: int, page_size: int) -> tuple[list, int, bool, str]:
     return [], 0, False, last_err
 
 
-def fetch_onsale_products(page_size: int = 500,
-                          max_pages: int = 10) -> tuple[list[dict], bool, str]:
+def fetch_onsale_products(page_size: int = 500, max_pages: int = 10,
+                          fetch_date: str | None = None
+                          ) -> tuple[list[dict], bool, str]:
     """分页拉全量在售产品 → (rows, ok, err)。
 
+    fetch_date 缺省取调用时刻日期,**批次内统一**(跨午夜守卫)。
     Review Focus #3 整批失败守卫:任一页失败 → ([], False, err),
     绝不返回半量(防半量快照被排序层当成全集)。
     """
+    if fetch_date is None:
+        fetch_date = _today()
     all_rows: list[dict] = []
     total = 0
     for page in range(1, max_pages + 1):
         lst, total, ok, err = _onsale_page(page, page_size)
         if not ok:
             return [], False, err
-        all_rows.extend(_parse_product(x) for x in lst)
+        all_rows.extend(_parse_product(x, fetch_date) for x in lst)
         if len(lst) < page_size:
             break
         if len(all_rows) >= int(total or 0) > 0:
@@ -196,21 +202,26 @@ def fetch_onsale_products(page_size: int = 500,
 
 
 def collect_products() -> tuple[int, bool, str]:
-    """全量拉取 → 入库 wealth_product(spot 型全量快照) → (行数, ok, err)。"""
+    """全量拉取 → 入库 wealth_product(spot 型全量快照) → (行数, ok, err)。
+
+    batch_date 在采集开始时快照,DELETE 与写入同日期——采集跨午夜时
+    旧行仍按本次批次日期判定(午夜前的页不会被误删)。
+    """
     db.init_db()
+    batch_date = _today()  # 批次日期快照(跨午夜守卫)
     try:
-        rows, ok, err = fetch_onsale_products()
+        rows, ok, err = fetch_onsale_products(fetch_date=batch_date)
     except Exception as e:  # 双保险:实现层不应抛,这里兜底不崩
         return 0, False, f"collect_products 异常: {type(e).__name__}: {e}"
     if not ok:
         return 0, False, err
     n = db.upsert_rows("wealth_product", rows)
-    # spot 型全量快照:成功采集后清除非本次快照的旧行(Review I2)——
-    # 已下架/募集结束的产品不残留继续参与排序(per_use_limit 不刷新会
-    # 永远通过售罄过滤);DELETE 与 upsert 同线程串行,无并发写锁问题。
+    # spot 型全量快照:成功采集后清除非本次批次的旧行(Review I2)——
+    # 已下架/募集结束的产品不残留继续参与排序;DELETE 用批次日期,
+    # 采集跨午夜也不会误删本次午夜前拉到的页。
     with db.get_conn() as conn:
         conn.execute("DELETE FROM wealth_product WHERE fetch_date != ?",
-                     (_today(),))
+                     (batch_date,))
         conn.commit()
     return n, True, ""
 
