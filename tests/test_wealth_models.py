@@ -53,7 +53,7 @@ def test_wealth_product_bank_migration(tmp_path, monkeypatch):
     assert "bank" in cols
     rows = db.query_rows("wealth_product")
     assert len(rows) == 1  # 旧数据保留
-    assert rows[0]["bank"] is None  # 补列默认 NULL
+    assert rows[0]["bank"] == "nbcb"  # 存量回填(迁移前只有宁波源)
 
 
 def test_wealth_upsert_roundtrip(tmp_path, monkeypatch):

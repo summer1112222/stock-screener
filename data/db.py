@@ -130,6 +130,10 @@ def init_db() -> None:
     with get_conn() as conn:
         conn.executescript(SCHEMA_SQL)
         _migrate(conn)
+        # wealth_product 存量行回填 bank='nbcb'(加列迁移前只有宁波源;
+        # 新写入行必带 bank;幂等——非 NULL 行不受影响)
+        conn.execute(
+            "UPDATE wealth_product SET bank = 'nbcb' WHERE bank IS NULL")
         conn.commit()
 
 

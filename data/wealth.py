@@ -133,6 +133,7 @@ def _parse_product(item: dict, fetch_date: str) -> dict:
         "labels": item.get("prdLabel"),
         "exp_msg": item.get("expMsg"),
         "fetch_date": fetch_date,
+        "bank": "nbcb",
     }
 
 
@@ -220,12 +221,12 @@ def collect_products() -> tuple[int, bool, str]:
     if not ok:
         return 0, False, err
     n = db.upsert_rows("wealth_product", rows)
-    # spot 型全量快照:成功采集后清除非本次批次的旧行(Review I2)——
-    # 已下架/募集结束的产品不残留继续参与排序;DELETE 用批次日期,
-    # 采集跨午夜也不会误删本次午夜前拉到的页。
+    # spot 型全量快照:成功采集后清除**本银行**非本次批次的旧行(Review I2)——
+    # DELETE 按 bank 隔离(勿清另一家银行的快照);批次日期快照防跨午夜误删。
     with db.get_conn() as conn:
-        conn.execute("DELETE FROM wealth_product WHERE fetch_date != ?",
-                     (batch_date,))
+        conn.execute(
+            "DELETE FROM wealth_product WHERE bank = 'nbcb' "
+            "AND fetch_date != ?", (batch_date,))
         conn.commit()
     return n, True, ""
 
@@ -367,3 +368,186 @@ def collect_nav(max_links: int = 10) -> tuple[int, bool, str]:
         time.sleep(_NAV_SLEEP)
     ok = total > 0
     return total, ok, "; ".join(errs)[:500] if errs else ""
+
+
+# ==================================================================
+# 建设银行理财产品采集(2026-12-08 实录,spec 增补)——同表入 wealth_product,
+# bank='ccb' 区分。接口:GET finance.ccb.com/tran/WCCMainPlatV5(TXCODE=NLCQ11),
+# 明文 JSON 无签名;参数 Chnl_ID=10060009/FndCo_Agnc_Sale_InsID=005/
+# Crt_Chnl_ID=9999999999/PD_Sl_Obj_Cd=01/Txn_BO_ID=9位地区码(北京110000000)。
+# 坑:finance.ccb.com 是 legacy TLS 老服务器(需 SSL_OP_LEGACY_SERVER_CONNECT
+# 定制 adapter)且必须 trust_env=False 绕系统代理(7897 对它 TLS 超时)。
+# ==================================================================
+_CCB_BASE = ("https://finance.ccb.com/tran/WCCMainPlatV5"
+             "?CCB_IBSVersion=V5&SERVLET_NAME=WCCMainPlatV5")
+_CCB_PAGE_SLEEP = 1.0  # 分页间隔(测试置 0)
+_CCB_MAX_PAGES = 40
+_CCB_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+           "AppleWebKit/537.36 (KHTML, like Gecko) "
+           "Chrome/158.0.0.0 Safari/537.36")
+
+
+def _ccb_session() -> requests.Session:
+    """建行专用会话:legacy TLS + 绕系统代理(两坑均为实测)。"""
+    from requests.adapters import HTTPAdapter
+    from urllib3.util.ssl_ import create_urllib3_context
+
+    class LegacyAdapter(HTTPAdapter):
+        def init_poolmanager(self, *a, **k):
+            ctx = create_urllib3_context()
+            ctx.options |= 0x4  # SSL_OP_LEGACY_SERVER_CONNECT
+            k["ssl_context"] = ctx
+            return super().init_poolmanager(*a, **k)
+
+    s = requests.Session()
+    s.trust_env = False  # 系统代理对 finance.ccb.com TLS 超时
+    s.mount("https://", LegacyAdapter())
+    return s
+
+
+def _norm_ccb_date(s) -> str | None:
+    """建行日期 '20261216' → '2026-12-16'。"""
+    s = str(s or "").strip()
+    if len(s) == 8 and s.isdigit():
+        return f"{s[:4]}-{s[4:6]}-{s[6:8]}"
+    return None
+
+
+def _bench_from_text(text) -> tuple:
+    """基准文本抽数值:'…2.85%-3.25%（年化）'→(0.0285,0.0325);
+    单值 '2.50%'→(0.025,0.025);无数字(纯文字基准如'3个月定存利率')
+    →(None,None) 诚实缺失。"""
+    import re as _re
+    s = str(text or "")
+    m = _re.findall(r"(\d+\.?\d*)\s*%", s)
+    if not m:
+        return None, None
+    vals = [round(float(x) / 100, 6) for x in m]
+    if len(vals) == 1:
+        return vals[0], vals[0]
+    return vals[0], vals[-1]
+
+
+def _parse_ccb_product(item: dict, fetch_date: str) -> dict:
+    """建行 92 字段 → wealth_product 行(核心子集映射)。
+
+    product_class 近似启发式(建行无现金/固收分类码,ruling 记录):
+    每日申赎(LCS_Cd)→"0"活钱;Rsk_Grd_Cd>=3→"2"进取;其余→"1"固收。
+    基准多为文字描述(如'3个月美元定存利率(年化)'),数值尽力抽取,
+    抽不到诚实 None。起购金额在 Rmrk 文本中无结构化字段,置 None。
+    """
+    lcs = str(item.get("LCS_Cd") or "")
+    risk = str(item.get("Rsk_Grd_Cd") or "").strip()
+    risk_level = int(risk) if risk.isdigit() else None
+    if "每日申赎" in lcs:
+        product_class = "0"
+    elif (risk_level or 0) >= 3:
+        product_class = "2"
+    else:
+        product_class = "1"
+    low, high = _bench_from_text(item.get("Exg_Pft_Cmnt"))
+    return {
+        "code": item.get("IvsmPd_ECD"),
+        "name": item.get("Fnd_Nm"),
+        "short_name": item.get("Fnd_ShrtNm"),
+        "ta_code": None,
+        "issuer": item.get("Co_Nm"),
+        "risk_level": risk_level,
+        "risk_name": {"1": "低风险", "2": "中低风险", "3": "中风险",
+                      "4": "中高风险", "5": "高风险"}.get(risk),
+        "product_class": product_class,
+        "type_name": None,
+        "benchmark_num": low if low is not None else None,
+        "benchmark_show": item.get("Exg_Pft_Cmnt"),
+        "benchmark_low": low,
+        "benchmark_high": high,
+        # 开放式产品(长期限/2099 到期)期限天数无意义:days 置 None
+        # 防活钱档排序/展示出现"26826 天";show 显示"开放式"
+        _trm = _num(item.get("Ivs_Trm"))
+        _open_ended = _trm is not None and (
+            _trm > 30000 or str(item.get("Ivs_CODt") or "").startswith("2099"))
+        "deadline_days": None if _open_ended else _trm,
+        "deadline_show": ("开放式" if _open_ended else
+                          (f"{int(_trm)}天" if _trm is not None else None)),
+        "min_amount": None,
+        "ipo_start": _norm_ccb_date(item.get("Rs_StDt")),
+        "ipo_end": _norm_ccb_date(item.get("Rs_EdDt")),
+        "end_date": _norm_ccb_date(item.get("Ivs_CODt")),
+        "tot_limit": _num(item.get("BnNm_Sz_UpLm_Val")),
+        "per_use_limit": _num(item.get("SplLmt")),
+        "rate_seven": None,
+        "rate_thirty": None,
+        "max_retract": None,
+        "labels": lcs or None,
+        "exp_msg": " ".join(filter(None, [
+            item.get("Exg_Pft_Cmnt"),
+            item.get("IvsChmtPdPfCmpBss_Dsc"),
+            item.get("Rmrk_2")])) or None,
+        "fetch_date": fetch_date,
+        "bank": "ccb",
+    }
+
+
+def fetch_ccb_products(txn_bo_id: str = "110000000",
+                       fetch_date: str | None = None
+                       ) -> tuple[list[dict], bool, str]:
+    """建行在售产品分页拉取 → (rows, ok, err)。整批失败守卫同 nbcb。"""
+    if fetch_date is None:
+        fetch_date = _today()
+    s = _ccb_session()
+    h = {"user-agent": _CCB_UA,
+         "referer": ("https://finance.ccb.com/cn/finance/products/"
+                     "product_list.html"),
+         "x-requested-with": "XMLHttpRequest"}
+    try:
+        s.get("https://finance.ccb.com/cn/finance/products/"
+              "product_list.html", headers=h, timeout=_TIMEOUT)
+    except Exception:  # 种 cookie 失败不致命,继续尝试
+        pass
+    all_rows: list[dict] = []
+    total = 0
+    for page in range(1, _CCB_MAX_PAGES + 1):
+        p = {"TXCODE": "NLCQ11", "Sel_StCd": "1", "Fcn_Cd": "0",
+             "Txn_BO_ID": txn_bo_id, "Chnl_ID": "10060009",
+             "FndCo_Agnc_Sale_InsID": "005", "Crt_Chnl_ID": "9999999999",
+             "PD_Sl_Obj_Cd": "01", "REC_IN_PAGE": "10",
+             "PAGE_JUMP": str(page)}
+        try:
+            r = s.get(_CCB_BASE, params=p, headers=h, timeout=_TIMEOUT)
+            data = r.json()
+        except Exception as e:
+            return [], False, f"建行第{page}页请求失败: {type(e).__name__}: {e}"
+        grp = data.get("PROD_INFO_GRP")
+        if grp is None:
+            return [], False, f"建行第{page}页无 PROD_INFO_GRP(网关拒绝?)"
+        all_rows.extend(_parse_ccb_product(x, fetch_date) for x in grp)
+        try:
+            total = int(data.get("TOTAL_REC") or 0)
+        except (TypeError, ValueError):
+            total = 0
+        if len(grp) < 10 or (total and len(all_rows) >= total):
+            break
+        time.sleep(_CCB_PAGE_SLEEP)
+    if total and len(all_rows) < total:
+        return [], False, (f"建行接口宣称{total}条仅取到{len(all_rows)}条"
+                           f"(疑似截断,稍后重试)")
+    return all_rows, True, ""
+
+
+def collect_ccb_products() -> tuple[int, bool, str]:
+    """建行全量拉取 → 入库 wealth_product(bank='ccb') → (行数, ok, err)。"""
+    db.init_db()
+    batch_date = _today()
+    try:
+        rows, ok, err = fetch_ccb_products(fetch_date=batch_date)
+    except Exception as e:
+        return 0, False, f"collect_ccb_products 异常: {type(e).__name__}: {e}"
+    if not ok:
+        return 0, False, err
+    n = db.upsert_rows("wealth_product", rows)
+    with db.get_conn() as conn:
+        conn.execute(
+            "DELETE FROM wealth_product WHERE bank = 'ccb' "
+            "AND fetch_date != ?", (batch_date,))
+        conn.commit()
+    return n, True, ""
