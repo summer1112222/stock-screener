@@ -375,6 +375,7 @@
     <div class="card">
       <div class="card-t">理财观察 <span style="color:var(--warn);font-weight:400;margin-left:8px">宁波银行在售·机械排序观察清单·非推荐</span></div>
       <div class="row" style="align-items:flex-end;flex-wrap:wrap;gap:8px">
+        <div class="f"><label>银行</label><select id="wBank" class="btn ghost"><option value="" selected>全部</option><option value="nbcb">宁波银行</option><option value="ccb">建设银行</option></select></div>
         <div class="f"><label>分档</label><select id="wGroup" class="btn ghost" title="活钱=现金类(七日年化)；固收=固收+结构(期限桶内基准分位)；进取=混合及权益+固收+"><option value="live">活钱(现金类)</option><option value="fixed" selected>固收(固收+结构)</option><option value="aggressive">进取(混合/固收+)</option></select></div>
         <div class="f"><label>期限下限(天)</label><select id="wDaysMin" class="btn ghost"><option>30</option><option>90</option><option selected>180</option><option>365</option></select></div>
         <div class="f"><label>期限上限(天)</label><select id="wDaysMax" class="btn ghost"><option>180</option><option>270</option><option selected>400</option><option>1095</option></select></div>
@@ -1803,6 +1804,7 @@ function _wN(v){return v==null?'—':v;}   // 缺失列显 '—' 不渲染 NaN/u
 function _wWan(v){return v==null?'—':(+v>=1e8?(+v/1e8).toFixed(2)+'亿':(+v/1e4).toFixed(0)+'万');}
 async function wLoad(refresh=false){
   const g=document.getElementById('wGroup').value;
+  const bk=document.getElementById('wBank').value;
   const dmin=document.getElementById('wDaysMin').value;
   const dmax=document.getElementById('wDaysMax').value;
   const iss=document.getElementById('wIssuer').value;
@@ -1810,9 +1812,10 @@ async function wLoad(refresh=false){
   const kw=document.getElementById('wKeyword').value.trim();
   const btn=document.getElementById(refresh?'wRefresh':'wRun');
   btn.disabled=true; const t0=Date.now();
-  document.getElementById('wMsg').textContent=(refresh?'同步拉取官网快照(约10s)...':'加载中...');
+  document.getElementById('wMsg').textContent=(refresh?('同步拉取'+(bk==='ccb'?'建行':'宁波')+'官网快照(约1分钟)...'):'加载中...');
   try{
     const q=new URLSearchParams({group:g,days_min:dmin,days_max:dmax,limit:'50'});
+    if(bk) q.set('bank',bk);
     if(iss) q.set('issuer',iss);
     if(rk) q.set('risk_max',rk);
     if(kw) q.set('keyword',kw);
@@ -1864,6 +1867,7 @@ function wRender(){
 document.getElementById('wRun').onclick=()=>wLoad(false);
 document.getElementById('wRefresh').onclick=()=>wLoad(true);
 document.getElementById('wGroup').onchange=()=>wLoad(false);
+document.getElementById('wBank').onchange=()=>wLoad(false);
 document.getElementById('wIssuer').onchange=()=>wLoad(false);
 document.getElementById('wDaysMin').onchange=()=>wLoad(false);
 document.getElementById('wDaysMax').onchange=()=>wLoad(false);

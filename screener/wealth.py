@@ -71,10 +71,11 @@ def _nav_metrics(nav_rows: list[dict]) -> dict[str, dict]:
 
 def wealth_rank(group: str = "fixed", days_min: int = 90, days_max: int = 400,
                 risk_max: int | None = None, issuer: str | None = None,
-                keyword: str | None = None,
-                limit: int = 50) -> dict:
-    """三档机械排序 → 观察清单(机械排序非推荐,合规见模块 docstring)。
+                keyword: str | None = None, limit: int = 50,
+                bank: str | None = None) -> dict:
+    """三档机械排序(多银行) → 观察清单(机械排序非推荐)。
 
+    bank: None=全部 / 'nbcb' 宁波银行 / 'ccb' 建设银行。
     返回 {group, items, total, data_coverage, stale, fetch_date, note}。
     """
     group = group if group in _GROUP_CLASSES else "fixed"
@@ -89,6 +90,8 @@ def wealth_rank(group: str = "fixed", days_min: int = 90, days_max: int = 400,
         return out
 
     df = pd.DataFrame(rows)
+    if bank:
+        df = df[df["bank"] == bank]
     fetch_date = max(str(x) for x in df["fetch_date"].dropna()) \
         if df["fetch_date"].notna().any() else None
     out["fetch_date"] = fetch_date

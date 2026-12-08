@@ -424,7 +424,7 @@ def refresh_all() -> dict:
     except Exception as e:  # 采集失败不崩 refresh_all
         report["errors"].append(f"market: {e}")
 
-    # 宁波银行在售理财产品快照(轻量 5 请求,公开接口直调;失败不影响
+    # 宁波银行/建设银行在售理财产品快照(轻量,公开接口直调;失败不影响
     # 其他通道——独立域,lazy import 保持零环)
     try:
         from . import wealth
@@ -436,6 +436,17 @@ def refresh_all() -> dict:
             report["errors"].append(f"wealth: {w_err[:80]}")
     except Exception as e:
         report["errors"].append(f"wealth: {e}")
+
+    try:
+        from . import wealth as _w2
+        c_n, c_ok, c_err = _w2.collect_ccb_products()
+        report["counts"]["wealth_product_ccb"] = c_n
+        if c_ok:
+            n_ok += 1
+        else:
+            report["errors"].append(f"wealth_ccb: {c_err[:80]}")
+    except Exception as e:
+        report["errors"].append(f"wealth_ccb: {e}")
 
     # 至少有一类成功才算本次刷新有效，更新时间
     if n_ok > 0 or flow_count > 0:

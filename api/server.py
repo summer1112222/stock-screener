@@ -37,6 +37,7 @@ from backtest import tracker as bt_tracker  # noqa: E402
 from screener.market_style import style_context as _style_context  # noqa: E402
 from data.wealth import collect_products as _wealth_collect_products  # noqa: E402
 from data.wealth import collect_nav as _wealth_collect_nav  # noqa: E402
+from data.wealth import collect_ccb_products as _wealth_collect_ccb  # noqa: E402
 from screener.wealth import wealth_rank as _wealth_rank  # noqa: E402
 
 app = FastAPI(title="A股板块/ETF 筛选器(本地)")
@@ -504,21 +505,26 @@ def wealth(group: str = Query("fixed", description="分档: live|fixed|aggressiv
            issuer: str | None = Query(None, description="发行机构精确过滤"),
            keyword: str | None = Query(None, description="名称/代码包含"),
            limit: int = Query(50, description="返回行数上限"),
-           refresh: bool = Query(False, description="true=同步强制拉最新快照(~10s)")):
-    """宁波银行在售理财产品三档机械排序(spec: 2026-12-06-nbcb-wealth)。
+           bank: str | None = Query(None, description="银行: 空=全部|nbcb|ccb"),
+           refresh: bool = Query(False, description="true=同步强制拉最新快照(约1分钟)")):
+    """多银行在售理财产品三档机械排序(spec: 2026-12-06-nbcb-wealth)。
 
-    数据源为宁波银行官网公开披露接口(零登录态);快照过期时 DB 秒回
+    数据源为各行官网公开披露接口(零登录态);快照过期时 DB 秒回
     附 stale 标注(不自动触网防死网络挂起);refresh=true 同步拉取——
+    按当前 bank 参数拉对应银行(缺省拉宁波,两行都拉会超前端 120s 兜底),
     受接口限流分页间隔(10s/页)约束实际约 1 分钟,前端 AbortController
     120s 兜底,超时后采集仍在后台完成写库。"""
     collect_error = ""
     if refresh:
-        _n, ok, err = _wealth_collect_products()
+        if bank == "ccb":
+            _n, ok, err = _wealth_collect_ccb()
+        else:
+            _n, ok, err = _wealth_collect_products()
         if not ok and err:
             collect_error = err
     result = _wealth_rank(group=group, days_min=days_min, days_max=days_max,
                           risk_max=risk_max, issuer=issuer, keyword=keyword,
-                          limit=limit)
+                          limit=limit, bank=bank or None)
     if collect_error:
         result["collect_error"] = collect_error
     return _wrap(result, {"cand_disclaimer": WEALTH_CAND_DISCLAIMER})

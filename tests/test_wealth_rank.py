@@ -161,6 +161,19 @@ def test_keyword_literal_not_regex(fresh_db):
     assert {x["code"] for x in out["items"]} == {"K1"}
 
 
+def test_bank_filter(fresh_db):
+    db.upsert_rows("wealth_product", [
+        _product("N1", bank="nbcb"), _product("C1", bank="ccb"),
+        _product("N2", bank="nbcb"),
+    ])
+    out = swealth.wealth_rank(group="fixed", bank="nbcb")
+    assert {x["code"] for x in out["items"]} == {"N1", "N2"}
+    out2 = swealth.wealth_rank(group="fixed", bank="ccb")
+    assert {x["code"] for x in out2["items"]} == {"C1"}
+    out3 = swealth.wealth_rank(group="fixed")  # 缺省=全部
+    assert {x["code"] for x in out3["items"]} == {"N1", "C1", "N2"}
+
+
 def test_empty_db_returns_empty(fresh_db):
     out = swealth.wealth_rank(group="fixed")
     assert out["items"] == []

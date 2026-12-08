@@ -31,7 +31,7 @@ def mock_rank(monkeypatch):
     calls = {}
 
     def fake_rank(group="fixed", days_min=90, days_max=400, risk_max=None,
-                  issuer=None, keyword=None, limit=50):
+                  issuer=None, keyword=None, limit=50, bank=None):
         calls["last_group"] = group
         return _rank_result()
     monkeypatch.setattr(server, "_wealth_rank", fake_rank)
@@ -76,6 +76,22 @@ def test_wealth_route_refresh_triggers_collect(mock_rank, monkeypatch):
     # refresh 缺省不触发
     client.get("/api/wealth")
     assert len(calls) == 1
+
+
+def test_wealth_route_bank_passthrough(mock_rank, monkeypatch):
+    calls = {}
+    monkeypatch.setattr(
+        server, "_wealth_collect_ccb",
+        lambda: (3, True, ""))
+
+    def fake_rank(group="fixed", days_min=90, days_max=400, risk_max=None,
+                  issuer=None, keyword=None, limit=50, bank=None):
+        calls["bank"] = bank
+        return _rank_result()
+    monkeypatch.setattr(server, "_wealth_rank", fake_rank)
+    r = client.get("/api/wealth", params={"bank": "ccb", "refresh": "true"})
+    assert r.status_code == 200
+    assert calls["bank"] == "ccb"
 
 
 def test_wealth_route_collect_fail_degrades(mock_rank, monkeypatch):
