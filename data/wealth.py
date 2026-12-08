@@ -446,6 +446,11 @@ def _parse_ccb_product(item: dict, fetch_date: str) -> dict:
     else:
         product_class = "1"
     low, high = _bench_from_text(item.get("Exg_Pft_Cmnt"))
+    # 开放式产品(长期限/2099 到期)期限天数无意义:days 置 None
+    # 防活钱档排序/展示出现"26826 天";show 显示"开放式"
+    _trm = _num(item.get("Ivs_Trm"))
+    _open_ended = _trm is not None and (
+        _trm > 30000 or str(item.get("Ivs_CODt") or "").startswith("2099"))
     return {
         "code": item.get("IvsmPd_ECD"),
         "name": item.get("Fnd_Nm"),
@@ -461,11 +466,6 @@ def _parse_ccb_product(item: dict, fetch_date: str) -> dict:
         "benchmark_show": item.get("Exg_Pft_Cmnt"),
         "benchmark_low": low,
         "benchmark_high": high,
-        # 开放式产品(长期限/2099 到期)期限天数无意义:days 置 None
-        # 防活钱档排序/展示出现"26826 天";show 显示"开放式"
-        _trm = _num(item.get("Ivs_Trm"))
-        _open_ended = _trm is not None and (
-            _trm > 30000 or str(item.get("Ivs_CODt") or "").startswith("2099"))
         "deadline_days": None if _open_ended else _trm,
         "deadline_show": ("开放式" if _open_ended else
                           (f"{int(_trm)}天" if _trm is not None else None)),
