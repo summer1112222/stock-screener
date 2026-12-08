@@ -415,7 +415,8 @@ CREATE TABLE IF NOT EXISTS wealth_product (
     max_retract REAL,
     labels TEXT,
     exp_msg TEXT,
-    fetch_date TEXT
+    fetch_date TEXT,
+    bank TEXT
 );
 
 -- 宁银理财产品净值序列(仅宁银理财自家产品,官网公告 zip 解析入库)
@@ -456,14 +457,14 @@ LIST_TRACK_FIELDS = {
     "ret_k1", "ret_k3", "ret_k5", "filled_ts", "ts",
 }
 
-# 宁波银行在售理财产品快照字段集(公开披露接口机械采集,非投资建议)
+# 宁波银行/建设银行在售理财产品快照字段集(bank 列区分来源,公开披露机械采集)
 WEALTH_PRODUCT_FIELDS = {
     "code", "name", "short_name", "ta_code", "issuer", "risk_level",
     "risk_name", "product_class", "type_name", "benchmark_num",
     "benchmark_show", "benchmark_low", "benchmark_high", "deadline_days",
     "deadline_show", "min_amount", "ipo_start", "ipo_end", "end_date",
     "tot_limit", "per_use_limit", "rate_seven", "rate_thirty",
-    "max_retract", "labels", "exp_msg", "fetch_date",
+    "max_retract", "labels", "exp_msg", "fetch_date", "bank",
 }
 
 # 宁银理财净值序列字段集(PK code+nav_date 幂等 REPLACE)

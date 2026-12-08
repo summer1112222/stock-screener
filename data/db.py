@@ -42,13 +42,15 @@ _BOARD_MIGRATIONS = [
     # 自选到价提醒：未买入观察清单，用户自设价位机械标记，非买卖点。
     ("watchlist", "alert_hi", "REAL"),
     ("watchlist", "alert_lo", "REAL"),
+    ("wealth_product", "bank", "TEXT"),
 ]
 
 
 def _migrate(conn: sqlite3.Connection) -> None:
     cur = conn.execute(
         "SELECT name FROM sqlite_master WHERE type='table' AND name IN "
-        "('industry_board','concept_board','portfolio','watchlist')")
+        "('industry_board','concept_board','portfolio','watchlist',"
+        "'wealth_product')")
     existing = {r[0] for r in cur.fetchall()}
     for table, col, coltype in _BOARD_MIGRATIONS:
         if table not in existing:

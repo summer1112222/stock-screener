@@ -24,12 +24,36 @@ def test_wealth_table_fields_registered():
         "benchmark_show", "benchmark_low", "benchmark_high", "deadline_days",
         "deadline_show", "min_amount", "ipo_start", "ipo_end", "end_date",
         "tot_limit", "per_use_limit", "rate_seven", "rate_thirty",
-        "max_retract", "labels", "exp_msg", "fetch_date",
+        "max_retract", "labels", "exp_msg", "fetch_date", "bank",
     }
     assert models.TABLE_FIELDS["wealth_nav"] == {
         "code", "nav_date", "unit_nav", "cum_nav", "seven_day_yield",
         "issuer", "source",
     }
+
+
+def test_wealth_product_bank_migration(tmp_path, monkeypatch):
+    """旧库(无 bank 列)幂等迁移补列——存量 nbcb 数据不丢。"""
+    import sqlite3
+    p = tmp_path / "old.db"
+    conn = sqlite3.connect(p)
+    conn.executescript("""
+    CREATE TABLE wealth_product (
+        code TEXT PRIMARY KEY, name TEXT, fetch_date TEXT
+    );
+    INSERT INTO wealth_product VALUES ('ZJN2610267A', '晶耀', '2026-12-06');
+    """)
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(db, "DB_PATH", p)
+    db.init_db()  # SCHEMA_SQL IF NOT EXISTS 不动旧表,靠 _migrate 补列
+    cols = {r[1] for r in db.query_rows("wealth_product") and []}
+    with db.get_conn() as c:
+        cols = {r[1] for r in c.execute("PRAGMA table_info(wealth_product)")}
+    assert "bank" in cols
+    rows = db.query_rows("wealth_product")
+    assert len(rows) == 1  # 旧数据保留
+    assert rows[0]["bank"] is None  # 补列默认 NULL
 
 
 def test_wealth_upsert_roundtrip(tmp_path, monkeypatch):
