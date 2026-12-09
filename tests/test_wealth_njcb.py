@@ -89,6 +89,16 @@ def test_parse_njcb_product_class_heuristic():
     assert wealth._parse_njcb_pdf_text(mix, "d")["product_class"] == "2"
 
 
+def test_parse_njcb_benchmark_range():
+    """区间型:'…（年化）2.13%-2.38%' → low=0.0213/high=0.0238。"""
+    rng = PDF_TEXT.replace("业绩比较基准（年化） 2.60%",
+                           "业绩比较基准（年化）2.13%-2.38%")
+    row = wealth._parse_njcb_pdf_text(rng, "d")
+    assert row["benchmark_low"] == 0.0213
+    assert row["benchmark_high"] == 0.0238
+    assert row["benchmark_show"] == "2.13%-2.38%"
+
+
 def test_parse_njcb_benchmark_sanity_filter():
     """公式型基准:'…为 7 天通知存款基准利率 +0.3%' → 数值 None,
     show 保留公式文本(利率前缀检查防把加点 0.3% 误当基准)。"""

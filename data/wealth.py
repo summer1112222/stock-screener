@@ -626,15 +626,28 @@ def _parse_njcb_pdf_text(text: str, fetch_date: str) -> dict | None:
     # 存款基准利率+0.3%"——数值优先(范围过滤+前文'利率'检查防把公式
     # 加点 0.3% 当基准),公式型仅保留展示文本数值诚实 None。
     bench = None
+    bench_high = None
     bench_show = None
     flat = re.sub(r"\s+", " ", text)
+    # 区间型优先:"业绩比较基准（年化）2.13%-2.38%"
+    m_range = re.search(r"业绩比较基准[（(]?(?:\s*年化)?[）)]?\s*(?:为\s*)?"
+                        r"(\d+(?:\.\d+)?)\s*%?\s*[-—~]\s*"
+                        r"(\d+(?:\.\d+)?)\s*%", flat)
     m_num = re.search(r"业绩比较基准[（(]?(?:\s*年化)?[）)]?\s*(?:为\s*)?"
                       r"(\d+(?:\.\d+)?)\s*%", flat)
-    if m_num:
+    if m_range:
+        lo = round(float(m_range.group(1)) / 100, 6)
+        hi = round(float(m_range.group(2)) / 100, 6)
+        pre = flat[max(0, m_range.start() - 30):m_range.start()]
+        if 0.001 <= lo <= 0.2 and 0.001 <= hi <= 0.2 and "利率" not in pre:
+            bench, bench_high = lo, hi
+            bench_show = (f"{m_range.group(1)}%-{m_range.group(2)}%")
+    elif m_num:
         v = round(float(m_num.group(1)) / 100, 6)
         pre = flat[max(0, m_num.start() - 30):m_num.start()]
         if 0.001 <= v <= 0.2 and "利率" not in pre:
             bench = v
+            bench_high = v
             bench_show = f"{m_num.group(1)}%"
     if bench is None:
         m_formula = re.search(r"业绩比较基准[（(]?(?:\s*年化)?[）)]?\s*为\s*"
@@ -655,7 +668,7 @@ def _parse_njcb_pdf_text(text: str, fetch_date: str) -> dict | None:
         "benchmark_num": bench,
         "benchmark_show": bench_show,
         "benchmark_low": bench,
-        "benchmark_high": bench,
+        "benchmark_high": bench_high,
         "deadline_days": deadline_days,
         "deadline_show": term_s,
         "min_amount": None,
