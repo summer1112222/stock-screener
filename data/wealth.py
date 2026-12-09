@@ -459,7 +459,8 @@ def _parse_ccb_product(item: dict, fetch_date: str) -> dict:
         "issuer": item.get("Co_Nm"),
         "risk_level": risk_level,
         "risk_name": {"1": "低风险", "2": "中低风险", "3": "中风险",
-                      "4": "中高风险", "5": "高风险"}.get(risk),
+                      "4": "中高风险", "5": "高风险"}.get(
+                          str(risk_level) if risk_level is not None else ""),
         "product_class": product_class,
         "type_name": None,
         "benchmark_num": low if low is not None else None,

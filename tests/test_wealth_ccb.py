@@ -97,6 +97,7 @@ def test_parse_ccb_product():
     assert row["name"].startswith("建信理财海嘉")
     assert row["issuer"] == "建信理财有限责任公司"
     assert row["risk_level"] == 2
+    assert row["risk_name"] == "中低风险"  # Rsk_Grd_Cd '02' → int 2 → 名称
     assert row["product_class"] == "0"  # 每日申赎 → 活钱近似
     assert row["deadline_days"] is None  # 开放式(2099/超长期限)天数置空
     assert row["deadline_show"] == "开放式"
