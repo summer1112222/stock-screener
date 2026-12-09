@@ -373,6 +373,15 @@
 
   <section class="tab-panel" data-tab="wealth">
     <div class="card">
+      <div class="card-t">存款利率横比 <span style="color:var(--warn);font-weight:400;margin-left:8px">三家挂牌利率·机械汇总·以银行实际执行为准</span></div>
+      <div class="row" style="align-items:flex-end;flex-wrap:wrap;gap:8px">
+        <button class="btn ghost" id="depRun" type="button">刷新利率表</button>
+        <span id="depMsg" style="font-size:12px;color:var(--muted)"></span>
+      </div>
+      <div id="depOut" style="margin-top:10px"></div>
+      <div class="disc"><b>存款利率免责</b>：挂牌利率<b>机械汇总</b>，宁波/南京为官网公示自动采集、建行为静态录入（其官网异步渲染不可直采）。同期限最优行为机械标注，<b>以银行实际执行利率为准</b>，实际收益受计息规则影响。</div>
+    </div>
+    <div class="card">
       <div class="card-t">理财观察 <span style="color:var(--warn);font-weight:400;margin-left:8px">宁波银行在售·机械排序观察清单·非推荐</span></div>
       <div class="row" style="align-items:flex-end;flex-wrap:wrap;gap:8px">
         <div class="f"><label>银行</label><select id="wBank" class="btn ghost"><option value="" selected>全部</option><option value="nbcb">宁波银行</option><option value="ccb">建设银行</option><option value="njcb">南京银行</option></select></div>
@@ -524,7 +533,7 @@ function ensureTabLoaded(name){
   }
   if(name==='quality'){ qsLoad(); }
   if(name==='etfscreen'){ etfScreenLoad(); }
-  if(name==='wealth'){ wLoad(); }
+  if(name==='wealth'){ wLoad(); depLoad(false); }
   if(name==='backtest'){ btRun(); }   // 首次进回测页自动跑默认ETF回测(默认codes有历史),免空白
 }
 function switchTab(name){
@@ -1871,6 +1880,43 @@ document.getElementById('wBank').onchange=()=>wLoad(false);
 document.getElementById('wIssuer').onchange=()=>wLoad(false);
 document.getElementById('wDaysMin').onchange=()=>wLoad(false);
 document.getElementById('wDaysMax').onchange=()=>wLoad(false);
+// ---- 存款利率横比(三家挂牌利率,机械汇总非投资建议) ----
+const depState = {raw:null};
+function _depPct(v){return v==null?'—':(v*100).toFixed(2)+'%';}
+const _DEP_BANK={nbcb:'宁波银行',njcb:'南京银行',ccb:'建设银行'};
+async function depLoad(refresh=false){
+  const btn=document.getElementById('depRun');
+  btn.disabled=true;
+  document.getElementById('depMsg').textContent=(refresh?'同步拉取三家利率表...':'加载中...');
+  try{
+    const q=refresh?'?refresh=true':'';
+    const r=await fetch(`${API}/api/deposit${q}`);
+    const j=await r.json();
+    depState.raw=j;
+    document.getElementById('depMsg').textContent=(j.data?.items||[]).length+' 档利率';
+    depRender();
+  }catch(e){
+    document.getElementById('depMsg').textContent='加载失败: '+e;
+  }finally{ btn.disabled=false; }
+}
+function depRender(){
+  const d=(depState.raw?.data)||{};
+  const rows=d.items||[];
+  if(!rows.length){ document.getElementById('depOut').innerHTML=`<div class="empty">${d.note||'无数据'}</div>`; return; }
+  const banks=['nbcb','njcb','ccb'];
+  const ths='<tr><th>类别</th><th>期限</th>'+banks.map(b=>`<th class="num">${_DEP_BANK[b]}</th>`).join('')+'<th>最优</th></tr>';
+  const trs=rows.map(x=>{
+    const tds=banks.map(b=>{
+      const v=(x.rates||{})[b];
+      const best=x.best_bank===b&&v!=null;
+      return `<td class="num" style="${best?'color:#16A34A;font-weight:600':''}">${_depPct(v)}</td>`;
+    }).join('');
+    return `<tr><td>${x.category||'—'}</td><td>${x.term||'—'}</td>${tds}<td style="font-size:12px">${x.best_bank?_DEP_BANK[x.best_bank]:'—'}</td></tr>`;
+  }).join('');
+  const note=d.collect_error?`<div class="skipped">部分采集失败: ${d.collect_error.slice(0,80)}</div>`:'';
+  document.getElementById('depOut').innerHTML=note+`<table><thead>${ths}</thead><tbody>${trs}</tbody></table>`;
+}
+document.getElementById('depRun').onclick=()=>depLoad(true);
 document.getElementById('qsCombo').onchange=qsLoad;
 document.getElementById('qsResMode').onchange=qsLoad;
 // quality tab 改为懒加载(ensureTabLoaded 触发)，不在页面加载时 fetch

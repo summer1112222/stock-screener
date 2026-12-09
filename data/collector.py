@@ -448,6 +448,21 @@ def refresh_all() -> dict:
     except Exception as e:
         report["errors"].append(f"wealth_ccb: {e}")
 
+    # 存款挂牌利率表(三家,轻量秒级)
+    try:
+        from . import wealth as _w3
+        dep = _w3.collect_deposits()
+        report["counts"]["wealth_deposit"] = sum(
+            v.get("rows", 0) for v in dep.values())
+        if any(v.get("ok") for v in dep.values()):
+            n_ok += 1
+        else:
+            report["errors"].append(
+                f"wealth_deposit: {'; '.join(v.get('err', '')[:40]
+                                             for v in dep.values())}")
+    except Exception as e:
+        report["errors"].append(f"wealth_deposit: {e}")
+
     # 至少有一类成功才算本次刷新有效，更新时间
     if n_ok > 0 or flow_count > 0:
         report["ok"] = True

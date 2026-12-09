@@ -767,3 +767,190 @@ def collect_njcb_products(max_products: int | None = 20,
         return 0, False, err
     n = db.upsert_rows("wealth_product", rows)
     return n, True, ""
+
+
+# ==================================================================
+# 存款挂牌利率表(2026-12-10,spec 增补)——宁波/南银自动采集,建行静态录入
+# (建行官网利率页为异步渲染无法直采,以 2026-09 挂牌利率手工录入,
+# source 诚实标注;利率表变化低频年一两次)。横比视图 deposit_compare。
+# ==================================================================
+_TERM_DAYS = {"活期": 0, "一天": 1, "七天": 7, "三个月": 90, "六个月": 180,
+              "半年": 180, "一年": 365, "二年": 730, "三年": 1095,
+              "五年": 1825, "协定": 0}
+# 类目标题行 → category(行扫描时切换上下文)
+_DEPOSIT_CAT_PATTERNS = [
+    (re.compile(r"活期存款"), "活期"),
+    (re.compile(r"整存整取"), "整存整取"),
+    (re.compile(r"零存整取|整存零取|存本取息"), "零存整取"),
+    (re.compile(r"协定存款"), "协定存款"),
+    (re.compile(r"通知存款"), "通知存款"),
+    (re.compile(r"定活两便"), "定活两便"),
+]
+_NBCB_DEPOSIT_URL = ("https://www.nbcb.com.cn/home_page/jrxx/ckll/"
+                     "cmbckll/")
+_NJCB_DEPOSIT_LIST = ("https://www.njcb.com.cn/njcb/index/khfw3/jrxx84/"
+                      "cdll/index.html")
+# 建行 2026-09 挂牌(城乡居民,官网异步渲染不可直采,静态录入)
+_CCB_STATIC_DEPOSITS = [
+    ("活期", "活期", 0.05), ("整存整取", "三个月", 0.65),
+    ("整存整取", "六个月", 0.85), ("整存整取", "一年", 0.95),
+    ("整存整取", "二年", 1.05), ("整存整取", "三年", 1.25),
+    ("整存整取", "五年", 1.30), ("协定存款", "协定", 0.10),
+]
+
+
+def _parse_deposit_table(html: str, bank: str, fetch_date: str,
+                         source: str) -> list[dict]:
+    """利率表 HTML → wealth_deposit 行(行扫描,类目标题切换上下文)。"""
+    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S)
+    out = []
+    category = None
+    for tr in rows:
+        tds = [re.sub(r"<[^>]+>|\s|&nbsp;", "", c)
+               for c in re.findall(r"<t[d][^>]*>(.*?)</t[d]>", tr, re.S)]
+        if not tds or not any(tds):
+            continue
+        first = tds[0]
+        matched_cat = False
+        for pat, cat in _DEPOSIT_CAT_PATTERNS:
+            if pat.search(first):
+                category = cat
+                matched_cat = True
+                break
+        if matched_cat:
+            # "一、活期存款 0.05"同值行(类目+利率合一)
+            if len(tds) >= 2 and _num(tds[1]) is not None:
+                out.append({
+                    "bank": bank, "category": category, "term": "活期"
+                    if category == "活期" else "协定",
+                    "term_days": _TERM_DAYS.get(
+                        "活期" if category == "活期" else "协定", 0),
+                    "rate": round(_num(tds[1]) / 100, 6),
+                    "min_amount": None, "source": source,
+                    "fetch_date": fetch_date})
+            continue
+        # 期限行:首列是期限词,次列是利率
+        if category and len(tds) >= 2:
+            term = first
+            rate = _num(tds[1])
+            if term in _TERM_DAYS and rate is not None:
+                out.append({
+                    "bank": bank, "category": category, "term": term,
+                    "term_days": _TERM_DAYS[term],
+                    "rate": round(rate / 100, 6), "min_amount": None,
+                    "source": source, "fetch_date": fetch_date})
+    return out
+
+
+def collect_nbcb_deposits() -> tuple[int, bool, str]:
+    """宁波银行存款利率表(官网公示页静态表格) → 入库。"""
+    db.init_db()
+    fd = _today()
+    try:
+        r = requests.get(_NBCB_DEPOSIT_URL, headers={
+            "user-agent": _CCB_UA}, timeout=_TIMEOUT)
+        r.encoding = "utf-8"
+    except Exception as e:
+        return 0, False, f"宁波利率页失败: {type(e).__name__}: {e}"
+    # 页面含 3 张表(个人/单位/保证金),只取第一张=个人存款利率表
+    tables = re.findall(r"<table[^>]*>.*?</table>", r.text, re.S)
+    table_html = tables[0] if tables else r.text
+    rows = _parse_deposit_table(table_html, "nbcb", fd, "nbcb官网")
+    if not rows:
+        return 0, False, "宁波利率表解析 0 行(页面结构变化?)"
+    with db.get_conn() as conn:
+        conn.execute("DELETE FROM wealth_deposit WHERE bank = 'nbcb'",)
+        conn.commit()
+    n = db.upsert_rows("wealth_deposit", rows)
+    return n, True, ""
+
+
+def collect_njcb_deposits() -> tuple[int, bool, str]:
+    """南京银行存款利率表(利率栏目 article 静态页) → 入库。"""
+    db.init_db()
+    fd = _today()
+    headers = {"user-agent": _CCB_UA}
+    try:
+        r = requests.get(_NJCB_DEPOSIT_LIST, headers=headers,
+                         timeout=_TIMEOUT)
+        r.encoding = r.apparent_encoding or "utf-8"
+        links = re.findall(r'href="([^"]*article[^"]*)"[^>]*>\s*'
+                           r'([^<]{0,30}存款利率[^<]{0,10})', r.text)
+        if not links:
+            return 0, False, "南银利率栏目无'存款利率'公告链接"
+        url = links[0][0]
+        url = url if url.startswith("http") else (
+            "https://www.njcb.com.cn" + url)
+        ar = requests.get(url, headers=headers, timeout=_TIMEOUT)
+        ar.encoding = ar.apparent_encoding or "utf-8"
+    except Exception as e:
+        return 0, False, f"南银利率表失败: {type(e).__name__}: {e}"
+    rows = _parse_deposit_table(ar.text, "njcb", fd, "njcb官网")
+    if not rows:
+        return 0, False, "南银利率表解析 0 行(页面结构变化?)"
+    with db.get_conn() as conn:
+        conn.execute("DELETE FROM wealth_deposit WHERE bank = 'njcb'",)
+        conn.commit()
+    n = db.upsert_rows("wealth_deposit", rows)
+    return n, True, ""
+
+
+def collect_ccb_deposits() -> tuple[int, bool, str]:
+    """建行挂牌利率静态录入(官网利率页异步渲染不可直采,诚实标注)。"""
+    db.init_db()
+    fd = _today()
+    rows = [{
+        "bank": "ccb", "category": cat, "term": term,
+        "term_days": _TERM_DAYS.get(term, 0), "rate": round(rate / 100, 6),
+        "min_amount": None,
+        "source": "静态录入(2026-09挂牌,官网异步渲染不可直采)",
+        "fetch_date": fd,
+    } for cat, term, rate in _CCB_STATIC_DEPOSITS]
+    with db.get_conn() as conn:
+        conn.execute("DELETE FROM wealth_deposit WHERE bank = 'ccb'",)
+        conn.commit()
+    n = db.upsert_rows("wealth_deposit", rows)
+    return n, True, ""
+
+
+def collect_deposits() -> dict:
+    """三家存款利率表采集汇总(refresh_all 接线入口)。"""
+    out = {}
+    for name, fn in (("nbcb", collect_nbcb_deposits),
+                     ("njcb", collect_njcb_deposits),
+                     ("ccb", collect_ccb_deposits)):
+        try:
+            n, ok, err = fn()
+            out[name] = {"rows": n, "ok": ok, "err": err[:80]}
+        except Exception as e:
+            out[name] = {"rows": 0, "ok": False,
+                         "err": f"{type(e).__name__}: {e}"[:80]}
+    return out
+
+
+def deposit_compare() -> dict:
+    """存款利率横比视图:同 (category, term_days) 跨行并排+最优行。
+
+    term 名按 term_days 归一("半年"/"六个月"并一行)。机械汇总,
+    以银行实际执行利率为准,非投资建议。
+    """
+    rows = db.query_rows("wealth_deposit")
+    groups: dict[tuple, dict] = {}
+    for r in rows:
+        key = (r["category"], r["term_days"] or 0)
+        g = groups.setdefault(key, {"category": r["category"],
+                                    "term_days": r["term_days"] or 0,
+                                    "term": r["term"], "rates": {},
+                                    "sources": {}})
+        g["rates"][r["bank"]] = r["rate"]
+        g["sources"][r["bank"]] = r["source"]
+    items = []
+    for g in sorted(groups.values(), key=lambda x: (
+            0 if x["category"] == "活期" else 1, x["term_days"] or 0)):
+        rates = g["rates"]
+        best = max(rates, key=lambda b: rates[b]) if rates else None
+        items.append({"category": g["category"], "term": g["term"],
+                      "term_days": g["term_days"], "rates": rates,
+                      "best_bank": best})
+    return {"items": items, "total": len(items),
+            "note": "" if items else "无存款利率数据(先触发采集)"}

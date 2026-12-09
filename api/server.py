@@ -39,6 +39,8 @@ from data.wealth import collect_products as _wealth_collect_products  # noqa: E4
 from data.wealth import collect_nav as _wealth_collect_nav  # noqa: E402
 from data.wealth import collect_ccb_products as _wealth_collect_ccb  # noqa: E402
 from data.wealth import collect_njcb_products as _wealth_collect_njcb  # noqa: E402
+from data.wealth import collect_deposits as _wealth_collect_deposits  # noqa: E402
+from data.wealth import deposit_compare as _deposit_compare  # noqa: E402
 from screener.wealth import wealth_rank as _wealth_rank  # noqa: E402
 
 app = FastAPI(title="A股板块/ETF 筛选器(本地)")
@@ -528,6 +530,25 @@ def wealth(group: str = Query("fixed", description="分档: live|fixed|aggressiv
     result = _wealth_rank(group=group, days_min=days_min, days_max=days_max,
                           risk_max=risk_max, issuer=issuer, keyword=keyword,
                           limit=limit, bank=bank or None)
+    if collect_error:
+        result["collect_error"] = collect_error
+    return _wrap(result, {"cand_disclaimer": WEALTH_CAND_DISCLAIMER})
+
+
+@app.get("/api/deposit")
+def deposit(refresh: bool = Query(False, description="true=同步拉三家利率表(轻量秒级)")):
+    """存款挂牌利率横比(宁波/南银自动采集,建行静态录入诚实标注)。
+
+    同 (category, term) 跨行利率并排+最优行标注;机械汇总,
+    以银行实际执行利率为准。"""
+    collect_error = ""
+    if refresh:
+        rep = _wealth_collect_deposits()
+        errs = [f"{k}:{v['err']}" for k, v in rep.items()
+                if not v.get("ok") and v.get("err")]
+        if errs:
+            collect_error = "; ".join(errs)[:200]
+    result = _deposit_compare()
     if collect_error:
         result["collect_error"] = collect_error
     return _wrap(result, {"cand_disclaimer": WEALTH_CAND_DISCLAIMER})

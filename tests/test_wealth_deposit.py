@@ -1,0 +1,143 @@
+# -*- coding: utf-8 -*-
+"""存款利率表采集与横比(spec 增补 2026-12-10)——全 mock 不触网。
+
+宁波=官网利率公示页静态表格;南银=利率表 article 静态表格;
+建行=挂牌利率静态录入(页面异步加载不可直采,诚实标注 source)。
+fixture 均为真实页面表格片段。
+"""
+
+import pytest
+
+import data.db as db
+import data.wealth as wealth
+
+NBCB_HTML = """
+<html><body><table>
+<tr><td>一、活期存款</td><td>0.050</td></tr>
+<tr><td>二、整存整取</td><td>&nbsp;</td></tr>
+<tr><td>三个月</td><td>0.800</td></tr>
+<tr><td>半年</td><td>1.050</td></tr>
+<tr><td>一年</td><td>1.250</td></tr>
+<tr><td>三年</td><td>1.550</td></tr>
+<tr><td>三、协定存款</td><td>0.400</td></tr>
+<tr><td>四、通知存款</td><td>&nbsp;</td></tr>
+<tr><td>一天</td><td>0.300</td></tr>
+<tr><td>七天</td><td>0.550</td></tr>
+</table></body></html>
+"""
+NJCB_HTML = """
+<html><body><table>
+<tr><td>（自2025年5月26日起执行）</td></tr>
+<tr><td>存款种类</td><td>年利率（%）</td></tr>
+<tr><td>一、活期存款</td><td>0.05</td></tr>
+<tr><td>二、定期储蓄存款</td><td></td></tr>
+<tr><td>（一）整存整取</td></tr>
+<tr><td>三个月</td><td>0.7</td></tr>
+<tr><td>半年</td><td>0.95</td></tr>
+<tr><td>一年</td><td>1.15</td></tr>
+<tr><td>三年</td><td>1.35</td></tr>
+<tr><td>（二）零存整取、整存零取、存本取息</td><td></td></tr>
+<tr><td>一年</td><td>0.7</td></tr>
+</table></body></html>
+"""
+
+
+class _R:
+    def __init__(self, text=""):
+        self.status_code = 200
+        self.text = text
+        self.content = text.encode()
+        self.encoding = "utf-8"
+        self.apparent_encoding = "utf-8"
+
+
+@pytest.fixture
+def fresh_db(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "t.db")
+    db.init_db()
+
+
+def _patch_get(monkeypatch, seq):
+    calls = []
+
+    def fake_get(url, headers=None, timeout=None):
+        calls.append(url)
+        for pat, resp in seq:
+            if pat in url:
+                if isinstance(resp, Exception):
+                    raise resp
+                return resp
+        raise AssertionError(f"unexpected: {url}")
+    monkeypatch.setattr(wealth.requests, "get", fake_get)
+    return calls
+
+
+# ---------- 解析 ----------
+
+def test_parse_deposit_table_nbcb():
+    rows = wealth._parse_deposit_table(NBCB_HTML, "nbcb", "2026-12-10", "s")
+    by_key = {(r["category"], r["term"]): r for r in rows}
+    assert by_key[("活期", "活期")]["rate"] == 0.0005  # 0.050 → 小数
+    assert by_key[("整存整取", "半年")]["rate"] == 0.0105
+    assert by_key[("整存整取", "半年")]["term_days"] == 180
+    assert by_key[("整存整取", "一年")]["term_days"] == 365
+    assert by_key[("通知存款", "七天")]["rate"] == 0.0055
+    assert by_key[("协定存款", "协定")]["rate"] == 0.004
+
+
+def test_parse_deposit_table_njcb_context_categories():
+    """南银表:类目标题行(（一）整存整取)切换上下文 category。"""
+    rows = wealth._parse_deposit_table(NJCB_HTML, "njcb", "d", "s")
+    by_key = {(r["category"], r["term"]): r for r in rows}
+    assert by_key[("活期", "活期")]["rate"] == 0.0005
+    assert by_key[("整存整取", "一年")]["rate"] == 0.0115
+    assert by_key[("零存整取", "一年")]["rate"] == 0.007
+
+
+# ---------- 采集 ----------
+
+def test_collect_nbcb_deposits(fresh_db, monkeypatch):
+    _patch_get(monkeypatch, [("ckll/cmbckll/", _R(text=NBCB_HTML))])
+    n, ok, err = wealth.collect_nbcb_deposits()
+    assert ok is True and n == 8, err  # 2 行纯类目标题不计
+    rows = db.query_rows("wealth_deposit")
+    assert all(r["bank"] == "nbcb" for r in rows)
+    assert all(r["source"] == "nbcb官网" for r in rows)
+
+
+def test_collect_njcb_deposits(fresh_db, monkeypatch):
+    _patch_get(monkeypatch, [
+        ("cdll/index.html", _R(text='<a href="/x/article_1.html">人民币存款利率表</a>')),
+        ("article_1", _R(text=NJCB_HTML)),
+    ])
+    n, ok, err = wealth.collect_njcb_deposits()
+    assert ok is True and n >= 5, err
+
+
+def test_collect_ccb_deposits_static(fresh_db):
+    n, ok, err = wealth.collect_ccb_deposits()
+    assert ok is True and n >= 8
+    rows = db.query_rows("wealth_deposit")
+    ccb = [r for r in rows if r["bank"] == "ccb"]
+    assert all("静态录入" in (r["source"] or "") for r in ccb)
+    by = {(r["category"], r["term"]): r for r in ccb}
+    assert by[("整存整取", "一年")]["rate"] == 0.0095
+
+
+def test_deposit_compare(fresh_db):
+    """横比视图:同期限多行利率并排 + 最优银行标注。"""
+    db.upsert_rows("wealth_deposit", [
+        {"bank": "nbcb", "category": "整存整取", "term": "一年",
+         "term_days": 365, "rate": 0.0125, "source": "a",
+         "fetch_date": "2026-12-10"},
+        {"bank": "njcb", "category": "整存整取", "term": "一年",
+         "term_days": 365, "rate": 0.0115, "source": "a",
+         "fetch_date": "2026-12-10"},
+        {"bank": "ccb", "category": "整存整取", "term": "一年",
+         "term_days": 365, "rate": 0.0095, "source": "a",
+         "fetch_date": "2026-12-10"},
+    ])
+    out = wealth.deposit_compare()
+    row = next(r for r in out["items"] if r["term"] == "一年")
+    assert row["rates"]["nbcb"] == 0.0125
+    assert row["best_bank"] == "nbcb"

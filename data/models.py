@@ -430,6 +430,19 @@ CREATE TABLE IF NOT EXISTS wealth_nav (
     source TEXT,
     PRIMARY KEY (code, nav_date)
 );
+
+-- 存款挂牌利率表(宁波/南银自动采集,建行静态录入,横比视图)
+CREATE TABLE IF NOT EXISTS wealth_deposit (
+    bank TEXT NOT NULL,
+    category TEXT NOT NULL,
+    term TEXT NOT NULL,
+    term_days INTEGER,
+    rate REAL,
+    min_amount REAL,
+    source TEXT,
+    fetch_date TEXT,
+    PRIMARY KEY (bank, category, term)
+);
 """
 
 # 历史日线规范字段集(按表区分主键列名)
@@ -473,6 +486,12 @@ WEALTH_NAV_FIELDS = {
     "issuer", "source",
 }
 
+# 存款挂牌利率表字段集(PK bank+category+term,横比用)
+WEALTH_DEPOSIT_FIELDS = {
+    "bank", "category", "term", "term_days", "rate", "min_amount",
+    "source", "fetch_date",
+}
+
 # 表名 ↔ 规范字段集
 TABLE_FIELDS = {
     "industry_board": BOARD_FIELDS,
@@ -493,4 +512,5 @@ TABLE_FIELDS = {
     "factor_snapshot": FACTOR_SNAPSHOT_FIELDS,
     "wealth_product": WEALTH_PRODUCT_FIELDS,
     "wealth_nav": WEALTH_NAV_FIELDS,
+    "wealth_deposit": WEALTH_DEPOSIT_FIELDS,
 }
