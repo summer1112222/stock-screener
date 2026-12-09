@@ -13,3 +13,4 @@ requests>=2.31.0
 tzdata>=2024.1     # zoneinfo IANA 时区数据(slim 镜像无系统 tzdata,供 calendar.is_market_session 显式取 Asia/Shanghai)
 pyyaml>=6.0
 pytest>=7.0.0
+pypdf>=5.0     # 南京银行理财销售文件 PDF 解析(南银采集层)

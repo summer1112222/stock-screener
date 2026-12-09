@@ -38,6 +38,7 @@ from screener.market_style import style_context as _style_context  # noqa: E402
 from data.wealth import collect_products as _wealth_collect_products  # noqa: E402
 from data.wealth import collect_nav as _wealth_collect_nav  # noqa: E402
 from data.wealth import collect_ccb_products as _wealth_collect_ccb  # noqa: E402
+from data.wealth import collect_njcb_products as _wealth_collect_njcb  # noqa: E402
 from screener.wealth import wealth_rank as _wealth_rank  # noqa: E402
 
 app = FastAPI(title="A股板块/ETF 筛选器(本地)")
@@ -505,7 +506,7 @@ def wealth(group: str = Query("fixed", description="分档: live|fixed|aggressiv
            issuer: str | None = Query(None, description="发行机构精确过滤"),
            keyword: str | None = Query(None, description="名称/代码包含"),
            limit: int = Query(50, description="返回行数上限"),
-           bank: str | None = Query(None, description="银行: 空=全部|nbcb|ccb"),
+           bank: str | None = Query(None, description="银行: 空=全部|nbcb|ccb|njcb"),
            refresh: bool = Query(False, description="true=同步强制拉最新快照(约1分钟)")):
     """多银行在售理财产品三档机械排序(spec: 2026-12-06-nbcb-wealth)。
 
@@ -518,6 +519,8 @@ def wealth(group: str = Query("fixed", description="分档: live|fixed|aggressiv
     if refresh:
         if bank == "ccb":
             _n, ok, err = _wealth_collect_ccb()
+        elif bank == "njcb":
+            _n, ok, err = _wealth_collect_njcb()
         else:
             _n, ok, err = _wealth_collect_products()
         if not ok and err:

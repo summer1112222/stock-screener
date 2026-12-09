@@ -552,3 +552,203 @@ def collect_ccb_products() -> tuple[int, bool, str]:
             "AND fetch_date != ?", (batch_date,))
         conn.commit()
     return n, True, ""
+
+
+# ==================================================================
+# 南京银行理财产品采集(2026-12-09 侦察)——PDF 慢速路径:
+# 理财销售文件公告列表(静态 UUID 分页 index/e6b25c36-N.html)→详情页→
+# PDF 附件(~600KB/34页)→pypdf 文本→"第一条 产品基本要素"正则解析。
+# **语义差异:南银公告=发行时销售文件,产品存续期内有效——存续累积型,
+# 无 DELETE**(不按 fetch_date 清旧行);增量=每日拉首页新公告几条秒级,
+# 一次性回填用 collect_njcb_products(max_products=None, max_pages=很多)。
+# ==================================================================
+_NJCB_LIST = ("https://www.njcb.com.cn/njcb/grjr/_301379/lc73/zycp/"
+              "558542/559192/index.html")
+_NJCB_ARTICLE_RE = re.compile(r'href=["\']([^"\']*article_[^"\']+)["\']')
+_NJCB_PDF_RE = re.compile(r'href=["\']([^"\']*\.pdf)["\']')
+_NJCB_NEXT_RE = re.compile(r'tagname="([^"]+-\d+\.html)"')
+_NJCB_SLEEP = 1.0  # 单链接间隔(公告站宽容,礼貌限速)
+
+
+def _pdf_text_from_bytes(data: bytes) -> str:
+    """PDF 字节 → 全文文本(pypdf 逐页拼接;失败返空串)。"""
+    import io as _io
+
+    import pypdf
+    try:
+        rd = pypdf.PdfReader(_io.BytesIO(data))
+        return "\n".join((p.extract_text() or "") for p in rd.pages)
+    except Exception:
+        return ""
+
+
+_NJCB_RISK_MAP = {"低风险": 1, "中低风险": 2, "中风险": 3,
+                  "中高风险": 4, "高风险": 5}
+
+
+def _parse_njcb_term(term: str) -> int | None:
+    """'10 年'→3650 / '60 天'→60 / '6 个月'→180;解析不了 None。"""
+    m = re.match(r"(\d+)\s*(年|月|天|日)", str(term or "").strip())
+    if not m:
+        return None
+    n, unit = int(m.group(1)), m.group(2)
+    return n * 365 if unit == "年" else (n * 30 if unit == "月" else n)
+
+
+def _parse_njcb_pdf_text(text: str, fetch_date: str) -> dict | None:
+    """南银销售文件 PDF 文本 → wealth_product 行(要素表正则解析)。
+
+    解析失败(无产品编码/名称)返 None,调用方跳过。
+    product_class 近似:现金管理类→"0";混合/权益→"2";余(固收)→"1"。
+    """
+    if not text:
+        return None
+    m_code = re.search(r"理财产品代码\s+([A-Za-z0-9]+)", text)
+    m_name = re.search(r"产品名称\s+(.{4,80}?)\s+产品类型", text, re.S)
+    if not m_code or not m_name:
+        return None
+    name = re.sub(r"\s+", "", m_name.group(1))
+    ptype = re.search(r"产品类型\s+(.{2,40}?)\s+募集方式", text, re.S)
+    ptype_s = re.sub(r"\s+", "", ptype.group(1)) if ptype else ""
+    if "现金管理" in ptype_s:
+        product_class = "0"
+    elif "混合" in ptype_s or "权益" in ptype_s:
+        product_class = "2"
+    else:
+        product_class = "1"
+    m_risk = re.search(r"风险等级为(低风险|中低风险|中风险|中高风险|"
+                       r"高风险)", text)
+    risk = _NJCB_RISK_MAP.get(m_risk.group(1)) if m_risk else None
+    m_term = re.search(r"理财期限\s+(\d+\s*[年月天日])", text)
+    term_s = m_term.group(1).strip() if m_term else None
+    deadline_days = _parse_njcb_term(term_s) if term_s else None
+    # 基准双形态(实测):数值型"…（年化）2.13%"与公式型"…为 7 天通知
+    # 存款基准利率+0.3%"——数值优先(范围过滤+前文'利率'检查防把公式
+    # 加点 0.3% 当基准),公式型仅保留展示文本数值诚实 None。
+    bench = None
+    bench_show = None
+    flat = re.sub(r"\s+", " ", text)
+    m_num = re.search(r"业绩比较基准[（(]?(?:\s*年化)?[）)]?\s*(?:为\s*)?"
+                      r"(\d+(?:\.\d+)?)\s*%", flat)
+    if m_num:
+        v = round(float(m_num.group(1)) / 100, 6)
+        pre = flat[max(0, m_num.start() - 30):m_num.start()]
+        if 0.001 <= v <= 0.2 and "利率" not in pre:
+            bench = v
+            bench_show = f"{m_num.group(1)}%"
+    if bench is None:
+        m_formula = re.search(r"业绩比较基准[（(]?(?:\s*年化)?[）)]?\s*为\s*"
+                              r"([^。]{10,80})", flat)
+        if m_formula:
+            bench_show = m_formula.group(1).strip()[:60] or None
+    # 币种字段暂不落库(wealth_product 无列),文本里供 exp 语义参考
+    return {
+        "code": m_code.group(1),
+        "name": name,
+        "short_name": name[:20],
+        "ta_code": None,
+        "issuer": "南银理财",
+        "risk_level": risk,
+        "risk_name": m_risk.group(1) if m_risk else None,
+        "product_class": product_class,
+        "type_name": ptype_s or None,
+        "benchmark_num": bench,
+        "benchmark_show": bench_show,
+        "benchmark_low": bench,
+        "benchmark_high": bench,
+        "deadline_days": deadline_days,
+        "deadline_show": term_s,
+        "min_amount": None,
+        "ipo_start": None,
+        "ipo_end": None,
+        "end_date": None,
+        "tot_limit": None,
+        "per_use_limit": None,
+        "rate_seven": None,
+        "rate_thirty": None,
+        "max_retract": None,
+        "labels": None,
+        "exp_msg": ("业绩比较基准不是预期收益率,不代表未来表现和实际收益,"
+                    "不构成收益承诺。理财非存款、产品有风险。"),
+        "fetch_date": fetch_date,
+        "bank": "njcb",
+    }
+
+
+def fetch_njcb_products(max_products: int | None = 20, max_pages: int = 2,
+                        fetch_date: str | None = None
+                        ) -> tuple[list[dict], bool, str]:
+    """公告列表翻页 → 详情页 → PDF → 要素行 → (rows, ok, err)。
+
+    max_products=None 不限(全量回填);单条失败跳过,至少一条成功即 ok。
+    """
+    if fetch_date is None:
+        fetch_date = _today()
+    headers = {"user-agent": _CCB_UA}
+    links: list[str] = []
+    list_url = _NJCB_LIST
+    for _ in range(max_pages):
+        try:
+            r = requests.get(list_url, headers=headers, timeout=_TIMEOUT)
+            r.encoding = r.apparent_encoding or "utf-8"
+        except Exception:  # 列表页失败即止(首页失败才整体失败)
+            break
+        page_links = _NJCB_ARTICLE_RE.findall(r.text)
+        for lnk in page_links:
+            u = lnk if lnk.startswith("http") else (
+                "https://www.njcb.com.cn" + lnk)
+            if u not in links:
+                links.append(u)
+        if max_products and len(links) >= max_products:
+            links = links[:max_products]
+            break
+        m_next = _NJCB_NEXT_RE.search(r.text)
+        if not m_next:
+            break
+        nxt = m_next.group(1)
+        list_url = nxt if nxt.startswith("http") else (
+            "https://www.njcb.com.cn" + nxt)
+        time.sleep(_NJCB_SLEEP)
+    if not links:
+        return [], False, "公告列表页无链接(页面结构变化?)"
+
+    rows: list[dict] = []
+    errs = []
+    for link in links:
+        try:
+            dr = requests.get(link, headers=headers, timeout=_TIMEOUT)
+            dr.encoding = dr.apparent_encoding or "utf-8"
+            m_pdf = _NJCB_PDF_RE.search(dr.text)
+            if not m_pdf:
+                errs.append(f"{link[-30:]}: 无PDF附件")
+                continue
+            pdf_url = m_pdf.group(1)
+            pdf_url = pdf_url if pdf_url.startswith("http") else (
+                "https://www.njcb.com.cn" + pdf_url)
+            pr = requests.get(pdf_url, headers=headers, timeout=60)
+            row = _parse_njcb_pdf_text(
+                _pdf_text_from_bytes(pr.content), fetch_date)
+            if row:
+                rows.append(row)
+            else:
+                errs.append(f"{link[-30:]}: PDF无要素表")
+        except Exception as e:
+            errs.append(f"{link[-30:]}: {type(e).__name__}")
+        time.sleep(_NJCB_SLEEP)
+    ok = bool(rows)
+    return rows, ok, "; ".join(errs)[:400] if errs else ""
+
+
+def collect_njcb_products(max_products: int | None = 20,
+                          max_pages: int = 2) -> tuple[int, bool, str]:
+    """南银公告 PDF 采集 → 入库(bank='njcb',**存续累积无 DELETE**)。"""
+    db.init_db()
+    try:
+        rows, ok, err = fetch_njcb_products(max_products=max_products,
+                                            max_pages=max_pages)
+    except Exception as e:
+        return 0, False, f"collect_njcb_products 异常: {type(e).__name__}: {e}"
+    if not ok:
+        return 0, False, err
+    n = db.upsert_rows("wealth_product", rows)
+    return n, True, ""
