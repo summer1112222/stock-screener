@@ -76,11 +76,12 @@ def test_fixed_group_days_filter(fresh_db):
         _product("S", deadline_days=75),   # < days_min=90 被滤
         _product("M", deadline_days=200),
         _product("L", deadline_days=500),  # > days_max=400 被滤
+        _product("N", deadline_days=None),  # 缺失不过滤(诚实保留)
     ])
     out = swealth.wealth_rank(group="fixed")
     codes = [x["code"] for x in out["items"]]
     assert "S" not in codes and "L" not in codes
-    assert "M" in codes
+    assert "M" in codes and "N" in codes
 
 
 def test_fixed_group_bucket_rank(fresh_db):

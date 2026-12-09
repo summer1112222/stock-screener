@@ -100,12 +100,13 @@ def wealth_rank(group: str = "fixed", days_min: int = 90, days_max: int = 400,
     # ---- 分档与共用过滤 ----
     df = df[df["product_class"].isin(_GROUP_CLASSES[group])]
     if group == "fixed":
+        # 期限过滤:仅滤"有值且出界"的行;None 保留(南银封闭式期限
+        # 为中文/区间格式解析不到,缺失≠不符合,诚实不过滤)
+        days = pd.to_numeric(df["deadline_days"], errors="coerce")
         if days_min is not None:
-            df = df[pd.to_numeric(df["deadline_days"], errors="coerce")
-                    >= days_min]
+            df = df[days.isna() | (days >= days_min)]
         if days_max is not None:
-            df = df[pd.to_numeric(df["deadline_days"], errors="coerce")
-                    <= days_max]
+            df = df[days.isna() | (days <= days_max)]
     df = df[(df["per_use_limit"].isna())
             | (pd.to_numeric(df["per_use_limit"], errors="coerce") > 0)]
     if risk_max is not None:
