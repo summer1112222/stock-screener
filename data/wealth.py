@@ -629,11 +629,13 @@ def _parse_njcb_pdf_text(text: str, fetch_date: str) -> dict | None:
     bench_high = None
     bench_show = None
     flat = re.sub(r"\s+", " ", text)
-    # 区间型优先:"业绩比较基准（年化）2.13%-2.38%"
-    m_range = re.search(r"业绩比较基准[（(]?(?:\s*年化)?[）)]?\s*(?:为\s*)?"
+    # 区间型优先:"业绩比较基准（年化）2.13%-2.38%" / "为年化 2.13%-2.38%"
+    m_range = re.search(r"业绩比较基准[（(]?(?:\s*年化)?[）)]?\s*"
+                        r"(?:为\s*(?:年化\s*)?)?"
                         r"(\d+(?:\.\d+)?)\s*%?\s*[-—~]\s*"
                         r"(\d+(?:\.\d+)?)\s*%", flat)
-    m_num = re.search(r"业绩比较基准[（(]?(?:\s*年化)?[）)]?\s*(?:为\s*)?"
+    m_num = re.search(r"业绩比较基准[（(]?(?:\s*年化)?[）)]?\s*"
+                      r"(?:为\s*(?:年化\s*)?)?"
                       r"(\d+(?:\.\d+)?)\s*%", flat)
     if m_range:
         lo = round(float(m_range.group(1)) / 100, 6)
