@@ -141,3 +141,51 @@ def test_deposit_compare(fresh_db):
     row = next(r for r in out["items"] if r["term"] == "一年")
     assert row["rates"]["nbcb"] == 0.0125
     assert row["best_bank"] == "nbcb"
+
+
+# ---------- 手工录入大额存单(POST /api/deposit) ----------
+
+def test_deposit_manual_upsert(tmp_path, monkeypatch):
+    """手工录入大额存单:落库 source='手工录入',横比视图自动出现。"""
+    from fastapi.testclient import TestClient
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "t.db")
+    db.init_db()
+    import api.server as server
+    client = TestClient(server.app)
+    r = client.post("/api/deposit", json={
+        "bank": "nbcb", "term": "一年", "term_days": 365,
+        "rate": 0.0145, "min_amount": 200000})
+    assert r.status_code == 200
+    rows = db.query_rows("wealth_deposit",
+                         where="category = '大额存单'")
+    assert len(rows) == 1
+    assert rows[0]["source"] == "手工录入"
+    assert rows[0]["rate"] == 0.0145
+    assert rows[0]["min_amount"] == 200000
+    # 横比出现大额存单档
+    out = wealth.deposit_compare()
+    row = next(x for x in out["items"] if x["category"] == "大额存单")
+    assert row["rates"]["nbcb"] == 0.0145
+    # 同键重复 POST = 覆盖更新(幂等)
+    r2 = client.post("/api/deposit", json={
+        "bank": "nbcb", "term": "一年", "term_days": 365,
+        "rate": 0.0155, "min_amount": 200000})
+    assert r2.status_code == 200
+    assert len(db.query_rows("wealth_deposit",
+                             where="category = '大额存单'")) == 1
+
+
+def test_deposit_manual_rejects_auto_categories(tmp_path, monkeypatch):
+    """手工录入仅限大额存单——防误改自动采集行。"""
+    from fastapi.testclient import TestClient
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "t.db")
+    db.init_db()
+    import api.server as server
+    client = TestClient(server.app)
+    r = client.post("/api/deposit", json={
+        "bank": "nbcb", "term": "一年", "term_days": 365,
+        "rate": 0.02, "category": "整存整取"})
+    assert r.status_code == 400
+    r2 = client.post("/api/deposit", json={
+        "bank": "xx", "term": "一年", "term_days": 365, "rate": 0.02})
+    assert r2.status_code == 400  # 未知银行拒绝

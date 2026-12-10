@@ -554,6 +554,49 @@ def deposit(refresh: bool = Query(False, description="true=同步拉三家利率
     return _wrap(result, {"cand_disclaimer": WEALTH_CAND_DISCLAIMER})
 
 
+class _DepositManual(BaseModel):
+    """手工录入大额存单(App 内看到当期利率时录入,渠道不官网披露)。"""
+    bank: str
+    term: str
+    term_days: int
+    rate: float
+    min_amount: float | None = None
+    category: str = "大额存单"
+
+
+_MANUAL_DEPOSIT_BANKS = {"nbcb", "njcb", "ccb"}
+
+
+@app.post("/api/deposit")
+def deposit_manual(item: _DepositManual):
+    """手工维护大额存单利率(仅 category=大额存单,防误改自动采集行)。
+
+    大额存单额度/利率实时变动且仅在银行 App/网银内展示,无官网公开源
+    (三家侦察确认:南银通知停更 2024-12 且无要素/宁波纯壳/建行同类);
+    用户在 App 看到当期利率时录入,同键 POST 覆盖更新幂等。"""
+    from datetime import date as _date
+
+    from fastapi import HTTPException
+    if item.bank not in _MANUAL_DEPOSIT_BANKS:
+        raise HTTPException(status_code=400, detail=f"未知银行: {item.bank}")
+    if item.category != "大额存单":
+        raise HTTPException(
+            status_code=400,
+            detail="手工录入仅限大额存单(防误改自动采集行)")
+    if not (0 < item.rate <= 0.05):
+        raise HTTPException(status_code=400, detail="rate 超出合理范围(0~5%)")
+    if item.term_days < 0 or item.term_days > 3650:
+        raise HTTPException(status_code=400, detail="term_days 超出合理范围")
+    row = {
+        "bank": item.bank, "category": "大额存单", "term": item.term,
+        "term_days": item.term_days, "rate": item.rate,
+        "min_amount": item.min_amount, "source": "手工录入",
+        "fetch_date": _date.today().isoformat(),
+    }
+    db.upsert_rows("wealth_deposit", [row])
+    return _wrap({"saved": True, "row": row})
+
+
 # ==================================================================
 # 回测研究接口 —— 仅历史研究，不输出买卖点、不承诺收益、不自动下单
 # ==================================================================

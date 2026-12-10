@@ -378,6 +378,15 @@
         <button class="btn ghost" id="depRun" type="button">刷新利率表</button>
         <span id="depMsg" style="font-size:12px;color:var(--muted)"></span>
       </div>
+      <div class="row" style="align-items:flex-end;flex-wrap:wrap;gap:8px">
+        <div class="f"><label>＋录入大额存单(银行App内看到当期利率时)</label>
+          <select id="depMBank" class="btn ghost"><option value="nbcb">宁波银行</option><option value="njcb">南京银行</option><option value="ccb">建设银行</option></select></div>
+        <div class="f"><label>期限</label><select id="depMTerm" class="btn ghost"><option value="1个月|30">1个月</option><option value="3个月|90">3个月</option><option value="6个月|180">6个月</option><option value="1年|365" selected>1年</option><option value="2年|730">2年</option><option value="3年|1095">3年</option><option value="5年|1825">5年</option></select></div>
+        <div class="f"><label>年利率%</label><input id="depMRate" type="number" step="0.01" placeholder="如 1.55" style="width:90px"></div>
+        <div class="f"><label>起存(万)</label><input id="depMMin" type="number" step="1" placeholder="20" value="20" style="width:80px"></div>
+        <button class="btn ghost" id="depMAdd" type="button">录入</button>
+        <span id="depMMsg" style="font-size:12px;color:var(--muted)"></span>
+      </div>
       <div id="depOut" style="margin-top:10px"></div>
       <div class="disc"><b>存款利率免责</b>：挂牌利率<b>机械汇总</b>，宁波/南京为官网公示自动采集、建行为静态录入（其官网异步渲染不可直采）。同期限最优行为机械标注，<b>以银行实际执行利率为准</b>，实际收益受计息规则影响。</div>
     </div>
@@ -1917,6 +1926,23 @@ function depRender(){
   document.getElementById('depOut').innerHTML=note+`<table><thead>${ths}</thead><tbody>${trs}</tbody></table>`;
 }
 document.getElementById('depRun').onclick=()=>depLoad(true);
+// ---- 大额存单手工录入(App 内看到利率时维护;同键覆盖幂等) ----
+document.getElementById('depMAdd').onclick=async()=>{
+  const bank=document.getElementById('depMBank').value;
+  const [term,days]=document.getElementById('depMTerm').value.split('|');
+  const ratePct=document.getElementById('depMRate').value;
+  const minWan=document.getElementById('depMMin').value;
+  const msg=document.getElementById('depMMsg');
+  if(!ratePct||+ratePct<=0){ msg.textContent='请填利率'; return; }
+  msg.textContent='保存中...';
+  try{
+    const r=await fetch(`${API}/api/deposit`,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({bank,term,term_days:+days,rate:+ratePct/100,min_amount:(+minWan||20)*10000})});
+    const j=await r.json();
+    if(j.data&&j.data.saved){ msg.textContent='已录入 ✓'; depLoad(false); }
+    else{ msg.textContent='失败: '+(j.detail||JSON.stringify(j).slice(0,60)); }
+  }catch(e){ msg.textContent='失败: '+e; }
+};
 document.getElementById('qsCombo').onchange=qsLoad;
 document.getElementById('qsResMode').onchange=qsLoad;
 // quality tab 改为懒加载(ensureTabLoaded 触发)，不在页面加载时 fetch
