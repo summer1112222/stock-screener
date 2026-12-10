@@ -1918,7 +1918,9 @@ function depRender(){
     const tds=banks.map(b=>{
       const v=(x.rates||{})[b];
       const best=x.best_bank===b&&v!=null;
-      return `<td class="num" style="${best?'color:#16A34A;font-weight:600':''}">${_depPct(v)}</td>`;
+      const ma=(x.min_amounts||{})[b];
+      const maHtml=ma!=null?`<div style="font-size:10px;color:var(--muted)">起存${(ma/10000).toFixed(0)}万</div>`:'';
+      return `<td class="num" style="${best?'color:#16A34A;font-weight:600':''}">${v==null?'—':_depPct(v)}${maHtml}</td>`;
     }).join('');
     return `<tr><td>${x.category||'—'}</td><td>${x.term||'—'}</td>${tds}<td style="font-size:12px">${x.best_bank?_DEP_BANK[x.best_bank]:'—'}</td></tr>`;
   }).join('');

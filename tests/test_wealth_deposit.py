@@ -146,7 +146,8 @@ def test_deposit_compare(fresh_db):
 # ---------- 手工录入大额存单(POST /api/deposit) ----------
 
 def test_deposit_manual_upsert(tmp_path, monkeypatch):
-    """手工录入大额存单:落库 source='手工录入',横比视图自动出现。"""
+    """手工录入大额存单:落库 source='手工录入',横比视图自动出现
+    (含起存额 min_amounts 透出)。"""
     from fastapi.testclient import TestClient
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "t.db")
     db.init_db()
@@ -166,6 +167,7 @@ def test_deposit_manual_upsert(tmp_path, monkeypatch):
     out = wealth.deposit_compare()
     row = next(x for x in out["items"] if x["category"] == "大额存单")
     assert row["rates"]["nbcb"] == 0.0145
+    assert row["min_amounts"]["nbcb"] == 200000
     # 同键重复 POST = 覆盖更新(幂等)
     r2 = client.post("/api/deposit", json={
         "bank": "nbcb", "term": "一年", "term_days": 365,

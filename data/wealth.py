@@ -941,8 +941,10 @@ def deposit_compare() -> dict:
         g = groups.setdefault(key, {"category": r["category"],
                                     "term_days": r["term_days"] or 0,
                                     "term": r["term"], "rates": {},
-                                    "sources": {}})
+                                    "min_amounts": {}, "sources": {}})
         g["rates"][r["bank"]] = r["rate"]
+        if r.get("min_amount") is not None:
+            g["min_amounts"][r["bank"]] = r["min_amount"]
         g["sources"][r["bank"]] = r["source"]
     items = []
     for g in sorted(groups.values(), key=lambda x: (
@@ -951,6 +953,7 @@ def deposit_compare() -> dict:
         best = max(rates, key=lambda b: rates[b]) if rates else None
         items.append({"category": g["category"], "term": g["term"],
                       "term_days": g["term_days"], "rates": rates,
+                      "min_amounts": g.get("min_amounts") or {},
                       "best_bank": best})
     return {"items": items, "total": len(items),
             "note": "" if items else "无存款利率数据(先触发采集)"}
