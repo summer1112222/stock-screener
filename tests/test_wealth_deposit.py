@@ -197,9 +197,9 @@ def test_seed_manual_deposits_idempotent(fresh_db):
     """大额存单种子(2026-12-11 三家 App 实录)幂等入库;且**不覆盖**
     用户后续手工更新(INSERT OR IGNORE 语义)。"""
     n = wealth.seed_manual_deposits()
-    assert n == 15  # 三家 × 五档
+    assert n == 18  # 三家 × 六档
     rows = db.query_rows("wealth_deposit", where="category='大额存单'")
-    assert len(rows) == 15
+    assert len(rows) == 18
     by = {(r["bank"], r["term"]): r["rate"] for r in rows}
     assert by[("nbcb", "一年")] == 0.0155
     assert by[("ccb", "三年")] == 0.0165
