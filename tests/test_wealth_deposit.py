@@ -177,13 +177,29 @@ def test_deposit_manual_upsert(tmp_path, monkeypatch):
                              where="category = '大额存单'")) == 1
 
 
+def test_collect_does_not_delete_manual_rows(fresh_db):
+    """关键守卫:自动采集的全量替换 DELETE 不得误删手工大额存单行
+    (实测:容器一次 collect_deposits 把三家手工行全清)。"""
+    db.upsert_rows("wealth_deposit", [
+        {"bank": b, "category": "大额存单", "term": "一年",
+         "term_days": 365, "rate": 0.015, "min_amount": 200000,
+         "source": "手工录入", "fetch_date": wealth._today()}
+        for b in ("nbcb", "njcb", "ccb")])
+    monkey = None
+    # 直调三家 collect(网络层 mock 不可达——用静态 ccb 与解析空跳过法:
+    # nbcb/njcb 采集失败(0,False)不删;ccb 静态成功会执行 DELETE)
+    wealth.collect_ccb_deposits()
+    manual = db.query_rows("wealth_deposit", where="category='大额存单'")
+    assert len(manual) == 3  # ccb 静态采集后手工行保留
+
+
 def test_seed_manual_deposits_idempotent(fresh_db):
     """大额存单种子(2026-12-11 三家 App 实录)幂等入库;且**不覆盖**
     用户后续手工更新(INSERT OR IGNORE 语义)。"""
     n = wealth.seed_manual_deposits()
-    assert n == 6  # 三家 × 一年/三年
+    assert n == 9  # 三家 × 半年/一年/三年
     rows = db.query_rows("wealth_deposit", where="category='大额存单'")
-    assert len(rows) == 6
+    assert len(rows) == 9
     by = {(r["bank"], r["term"]): r["rate"] for r in rows}
     assert by[("nbcb", "一年")] == 0.0155
     assert by[("ccb", "三年")] == 0.0165

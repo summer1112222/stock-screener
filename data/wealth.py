@@ -859,7 +859,7 @@ def collect_nbcb_deposits() -> tuple[int, bool, str]:
     if not rows:
         return 0, False, "宁波利率表解析 0 行(页面结构变化?)"
     with db.get_conn() as conn:
-        conn.execute("DELETE FROM wealth_deposit WHERE bank = 'nbcb'",)
+        conn.execute("DELETE FROM wealth_deposit WHERE bank = 'nbcb' AND category != '大额存单'",)
         conn.commit()
     n = db.upsert_rows("wealth_deposit", rows)
     return n, True, ""
@@ -889,7 +889,7 @@ def collect_njcb_deposits() -> tuple[int, bool, str]:
     if not rows:
         return 0, False, "南银利率表解析 0 行(页面结构变化?)"
     with db.get_conn() as conn:
-        conn.execute("DELETE FROM wealth_deposit WHERE bank = 'njcb'",)
+        conn.execute("DELETE FROM wealth_deposit WHERE bank = 'njcb' AND category != '大额存单'",)
         conn.commit()
     n = db.upsert_rows("wealth_deposit", rows)
     return n, True, ""
@@ -907,7 +907,7 @@ def collect_ccb_deposits() -> tuple[int, bool, str]:
         "fetch_date": fd,
     } for cat, term, rate in _CCB_STATIC_DEPOSITS]
     with db.get_conn() as conn:
-        conn.execute("DELETE FROM wealth_deposit WHERE bank = 'ccb'",)
+        conn.execute("DELETE FROM wealth_deposit WHERE bank = 'ccb' AND category != '大额存单'",)
         conn.commit()
     n = db.upsert_rows("wealth_deposit", rows)
     return n, True, ""
@@ -922,6 +922,9 @@ _MANUAL_DEPOSIT_SEEDS = [
     ("nbcb", "三年", 1095, 0.0190, 200000),
     ("njcb", "三年", 1095, 0.0175, 200000),
     ("ccb", "三年", 1095, 0.0165, 200000),
+    ("nbcb", "半年", 180, 0.0130, 200000),
+    ("njcb", "半年", 180, 0.0120, 200000),
+    ("ccb", "半年", 180, 0.0110, 200000),
 ]
 
 
