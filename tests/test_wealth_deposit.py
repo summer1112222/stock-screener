@@ -177,6 +177,30 @@ def test_deposit_manual_upsert(tmp_path, monkeypatch):
                              where="category = '大额存单'")) == 1
 
 
+def test_seed_manual_deposits_idempotent(fresh_db):
+    """大额存单种子(2026-12-11 三家 App 实录)幂等入库;且**不覆盖**
+    用户后续手工更新(INSERT OR IGNORE 语义)。"""
+    n = wealth.seed_manual_deposits()
+    assert n == 6  # 三家 × 一年/三年
+    rows = db.query_rows("wealth_deposit", where="category='大额存单'")
+    assert len(rows) == 6
+    by = {(r["bank"], r["term"]): r["rate"] for r in rows}
+    assert by[("nbcb", "一年")] == 0.0155
+    assert by[("ccb", "三年")] == 0.0165
+    # 幂等:再 seed 不重复
+    assert wealth.seed_manual_deposits() == 0
+    # 用户手工更新后,seed 不覆盖
+    db.upsert_rows("wealth_deposit", [{
+        "bank": "nbcb", "category": "大额存单", "term": "一年",
+        "term_days": 365, "rate": 0.0165, "min_amount": 200000,
+        "source": "手工录入", "fetch_date": "2026-12-12"}])
+    assert wealth.seed_manual_deposits() == 0
+    by2 = {(r["bank"], r["term"]): r["rate"]
+           for r in db.query_rows("wealth_deposit",
+                                  where="category='大额存单'")}
+    assert by2[("nbcb", "一年")] == 0.0165  # 用户值保留
+
+
 def test_deposit_manual_rejects_auto_categories(tmp_path, monkeypatch):
     """手工录入仅限大额存单——防误改自动采集行。"""
     from fastapi.testclient import TestClient

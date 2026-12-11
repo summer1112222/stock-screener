@@ -913,8 +913,41 @@ def collect_ccb_deposits() -> tuple[int, bool, str]:
     return n, True, ""
 
 
+# 大额存单手工种子(2026-12-11 三家 App 实录,用户报数录入)——进 git
+# 使新库/部署自动恢复;INSERT OR IGNORE 语义保证用户后续手工更新优先
+_MANUAL_DEPOSIT_SEEDS = [
+    ("nbcb", "一年", 365, 0.0155, 200000),
+    ("njcb", "一年", 365, 0.0145, 200000),
+    ("ccb", "一年", 365, 0.0135, 200000),
+    ("nbcb", "三年", 1095, 0.0190, 200000),
+    ("njcb", "三年", 1095, 0.0175, 200000),
+    ("ccb", "三年", 1095, 0.0165, 200000),
+]
+
+
+def seed_manual_deposits() -> int:
+    """大额存单种子入库(仅库中无该键时写入,幂等,不覆盖手工更新)。"""
+    db.init_db()
+    fd = _today()
+    n = 0
+    with db.get_conn() as conn:
+        for bank, term, days, rate, min_amt in _MANUAL_DEPOSIT_SEEDS:
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO wealth_deposit "
+                "(bank, category, term, term_days, rate, min_amount, "
+                "source, fetch_date) VALUES (?, '大额存单', ?, ?, ?, ?, "
+                "'手工录入', ?)",
+                (bank, term, days, rate, min_amt, fd))
+            n += cur.rowcount if cur.rowcount > 0 else 0
+        conn.commit()
+    return n
+
+
 def collect_deposits() -> dict:
-    """三家存款利率表采集汇总(refresh_all 接线入口)。"""
+    """三家存款利率表采集汇总(refresh_all 接线入口)。
+
+    附带幂等 seed 大额存单手工种子(INSERT OR IGNORE 不覆盖手工更新)。"""
+    seed_manual_deposits()
     out = {}
     for name, fn in (("nbcb", collect_nbcb_deposits),
                      ("njcb", collect_njcb_deposits),
