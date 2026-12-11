@@ -1913,19 +1913,52 @@ function depRender(){
   const rows=d.items||[];
   if(!rows.length){ document.getElementById('depOut').innerHTML=`<div class="empty">${d.note||'无数据'}</div>`; return; }
   const banks=['nbcb','njcb','ccb'];
-  const ths='<tr><th>类别</th><th>期限</th>'+banks.map(b=>`<th class="num">${_DEP_BANK[b]}</th>`).join('')+'<th>最优</th></tr>';
-  const trs=rows.map(x=>{
+  // 总览聚合:整存整取挂牌 + 大额存单按 term_days 并排(挂牌/存单同格双行),
+  // 其余类目(活期/通知/协定/零整)原样单行
+  const fixed={}, cds={}, others=[];
+  rows.forEach(x=>{
+    if(x.category==='整存整取'){ fixed[x.term_days]=x; }
+    else if(x.category==='大额存单'){ cds[x.term_days]=x; }
+    else{ others.push(x); }
+  });
+  const allDays=[...new Set([...Object.keys(fixed),...Object.keys(cds)])].map(Number).sort((a,b)=>a-b);
+  const trs=[];
+  // 活期置顶
+  others.sort((a,b)=>(a.category==='活期'?-1:1)-(b.category==='活期'?-1:1)|| (a.term_days||0)-(b.term_days||0));
+  others.forEach(x=>{
     const tds=banks.map(b=>{
       const v=(x.rates||{})[b];
       const best=x.best_bank===b&&v!=null;
-      const ma=(x.min_amounts||{})[b];
-      const maHtml=ma!=null?`<div style="font-size:10px;color:var(--muted)">起存${(ma/10000).toFixed(0)}万</div>`:'';
-      return `<td class="num" style="${best?'color:#16A34A;font-weight:600':''}">${v==null?'—':_depPct(v)}${maHtml}</td>`;
+      return `<td class="num" style="${best?'color:#16A34A;font-weight:600':''}">${v==null?'—':_depPct(v)}</td>`;
     }).join('');
-    return `<tr><td>${x.category||'—'}</td><td>${x.term||'—'}</td>${tds}<td style="font-size:12px">${x.best_bank?_DEP_BANK[x.best_bank]:'—'}</td></tr>`;
-  }).join('');
+    trs.push(`<tr><td>${x.category||'—'}</td><td>${x.term||'—'}</td>${tds}<td style="font-size:12px">${x.best_bank?_DEP_BANK[x.best_bank]:'—'}</td></tr>`);
+  });
+  if(allDays.length){
+    trs.push(`<tr><td colspan="${banks.length+3}" style="background:var(--dim);color:var(--bg);font-size:12px;font-weight:600;padding:3px 8px">定存总览（上行=挂牌定存 · 下行=大额存单20万起）</td></tr>`);
+    allDays.forEach(days=>{
+      const f=fixed[days], c=cds[days];
+      const term=(f||c||{}).term||'—';
+      // 全局最优:该期限所有可得利率的最大者(几乎必是某家存单)
+      let bestBank=null,bestVal=null;
+      banks.forEach(b=>{
+        const v=((f&&f.rates)||{})[b]??((c&&c.rates)||{})[b];
+        if(v!=null&&(bestVal==null||v>bestVal)){bestVal=v;bestBank=b;}
+      });
+      const tds=banks.map(b=>{
+        const fv=f&&f.rates[b];
+        const cv=c&&c.rates[b];
+        const ma=c&&c.min_amounts&&c.min_amounts[b];
+        const best=bestBank===b;
+        return `<td class="num" style="${best?'color:#16A34A;font-weight:600':''}">
+<div>${fv==null?'—':_depPct(fv)}</div>
+<div style="font-size:11px;${cv!=null?'':'color:var(--muted)'}">${cv==null?'—':_depPct(cv)+(ma?`<span style="color:var(--muted);font-size:10px"> 起${(ma/10000).toFixed(0)}万</span>`:'')}</div></td>`;
+      }).join('');
+      trs.push(`<tr><td>定存/存单</td><td>${term}</td>${tds}<td style="font-size:12px">${bestBank?_DEP_BANK[bestBank]:'—'}</td></tr>`);
+    });
+  }
+  const ths='<tr><th>类别</th><th>期限</th>'+banks.map(b=>`<th class="num">${_DEP_BANK[b]}</th>`).join('')+'<th>最优</th></tr>';
   const note=d.collect_error?`<div class="skipped">部分采集失败: ${d.collect_error.slice(0,80)}</div>`:'';
-  document.getElementById('depOut').innerHTML=note+`<table><thead>${ths}</thead><tbody>${trs}</tbody></table>`;
+  document.getElementById('depOut').innerHTML=note+`<table><thead>${ths}</thead><tbody>${trs.join('')}</tbody></table>`;
 }
 document.getElementById('depRun').onclick=()=>depLoad(true);
 // ---- 大额存单手工录入(App 内看到利率时维护;同键覆盖幂等) ----
