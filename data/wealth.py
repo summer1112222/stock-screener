@@ -489,10 +489,20 @@ def _parse_ccb_product(item: dict, fetch_date: str) -> dict:
     }
 
 
+_CCB_STATES = ("0", "1", "2", "3", "4", "5", "6", "9")  # 实测非空状态(7/8 空)
+_CCB_REC_IN_PAGE = 200  # 每页条数(实测 200 可行,10 太慢)
+
+
 def fetch_ccb_products(txn_bo_id: str = "110000000",
                        fetch_date: str | None = None
                        ) -> tuple[list[dict], bool, str]:
-    """建行在售产品分页拉取 → (rows, ok, err)。整批失败守卫同 nbcb。"""
+    """建行产品**全集**拉取(2026-12-12 实测升级)→ (rows, ok, err)。
+
+    遍历全部 Sel_StCd 状态 tab(实测互斥:0=334/1=在售183/2=21/3=337/
+    4=24/5=546/6=143/9=621,合计 2209 含历史档;**状态中文语义未探明**,
+    全集=各状态并集,售罄/到期产品由排序层 per_use_limit>0 过滤);
+    Txn_BO_ID 实测不影响总数(列表本身全国,地区码仅销售区域标记)。
+    每状态独立整批失败守卫。"""
     if fetch_date is None:
         fetch_date = _today()
     s = _ccb_session()
@@ -506,32 +516,39 @@ def fetch_ccb_products(txn_bo_id: str = "110000000",
     except Exception:  # 种 cookie 失败不致命,继续尝试
         pass
     all_rows: list[dict] = []
-    total = 0
-    for page in range(1, _CCB_MAX_PAGES + 1):
-        p = {"TXCODE": "NLCQ11", "Sel_StCd": "1", "Fcn_Cd": "0",
-             "Txn_BO_ID": txn_bo_id, "Chnl_ID": "10060009",
-             "FndCo_Agnc_Sale_InsID": "005", "Crt_Chnl_ID": "9999999999",
-             "PD_Sl_Obj_Cd": "01", "REC_IN_PAGE": "10",
-             "PAGE_JUMP": str(page)}
-        try:
-            r = s.get(_CCB_BASE, params=p, headers=h, timeout=_TIMEOUT)
-            data = r.json()
-        except Exception as e:
-            return [], False, f"建行第{page}页请求失败: {type(e).__name__}: {e}"
-        grp = data.get("PROD_INFO_GRP")
-        if grp is None:
-            return [], False, f"建行第{page}页无 PROD_INFO_GRP(网关拒绝?)"
-        all_rows.extend(_parse_ccb_product(x, fetch_date) for x in grp)
-        try:
-            total = int(data.get("TOTAL_REC") or 0)
-        except (TypeError, ValueError):
-            total = 0
-        if len(grp) < 10 or (total and len(all_rows) >= total):
-            break
-        time.sleep(_CCB_PAGE_SLEEP)
-    if total and len(all_rows) < total:
-        return [], False, (f"建行接口宣称{total}条仅取到{len(all_rows)}条"
-                           f"(疑似截断,稍后重试)")
+    for st in _CCB_STATES:
+        st_rows: list[dict] = []
+        st_total = 0
+        for page in range(1, _CCB_MAX_PAGES + 1):
+            p = {"TXCODE": "NLCQ11", "Sel_StCd": st, "Fcn_Cd": "0",
+                 "Txn_BO_ID": txn_bo_id, "Chnl_ID": "10060009",
+                 "FndCo_Agnc_Sale_InsID": "005",
+                 "Crt_Chnl_ID": "9999999999", "PD_Sl_Obj_Cd": "01",
+                 "REC_IN_PAGE": str(_CCB_REC_IN_PAGE),
+                 "PAGE_JUMP": str(page)}
+            try:
+                r = s.get(_CCB_BASE, params=p, headers=h, timeout=_TIMEOUT)
+                data = r.json()
+            except Exception as e:
+                return [], False, (f"建行状态{st}第{page}页请求失败: "
+                                   f"{type(e).__name__}: {e}")
+            grp = data.get("PROD_INFO_GRP")
+            if grp is None:
+                return [], False, (f"建行状态{st}第{page}页无 "
+                                   f"PROD_INFO_GRP(网关拒绝?)")
+            st_rows.extend(_parse_ccb_product(x, fetch_date) for x in grp)
+            try:
+                st_total = int(data.get("TOTAL_REC") or 0)
+            except (TypeError, ValueError):
+                st_total = 0
+            if len(grp) < _CCB_REC_IN_PAGE or (
+                    st_total and len(st_rows) >= st_total):
+                break
+            time.sleep(_CCB_PAGE_SLEEP)
+        if st_total and len(st_rows) < st_total:
+            return [], False, (f"建行状态{st}宣称{st_total}条仅取到"
+                               f"{len(st_rows)}条(疑似截断,稍后重试)")
+        all_rows.extend(st_rows)
     return all_rows, True, ""
 
 
@@ -755,8 +772,16 @@ def fetch_njcb_products(max_products: int | None = 20, max_pages: int = 2,
 
 
 def collect_njcb_products(max_products: int | None = 20,
-                          max_pages: int = 2) -> tuple[int, bool, str]:
-    """南银公告 PDF 采集 → 入库(bank='njcb',**存续累积无 DELETE**)。"""
+                          max_pages: int = 2,
+                          full: bool = False) -> tuple[int, bool, str]:
+    """南银公告 PDF 采集 → 入库(bank='njcb',**存续累积无 DELETE**)。
+
+    full=True: 全量回填(翻全部列表页,数千条公告,后台跑数小时);
+    默认增量(首页新公告几条)。首次空库由 server 启动 daemon 触发
+    full 回填(库内 njcb 行数不足视为未回填)。"""
+    if full:
+        max_products = None
+        max_pages = 200
     db.init_db()
     try:
         rows, ok, err = fetch_njcb_products(max_products=max_products,

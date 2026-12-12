@@ -57,7 +57,10 @@ def fresh_db(tmp_path, monkeypatch):
 
 
 def _patch_ccb(monkeypatch, pages):
-    """mock 建行会话三步:列表页种 cookie + NLCQ11 各页。记录 params。"""
+    """mock 建行会话:列表页种 cookie + NLCQ11 按 (状态,页) 分发。
+
+    pages: {"1": [第1页payload, 第2页...]} —— 缺省状态返回空页
+    (PROD_INFO_GRP=[] TOTAL_REC=0,守卫不触发)。记录 (url, params)。"""
     calls = []
 
     class _S:
@@ -72,10 +75,11 @@ def _patch_ccb(monkeypatch, pages):
             calls.append((url, params))
             if "product_list.html" in url:
                 return _R({"ok": 1})
-            item = pages[len([c for c in calls if "WCCMainPlatV5" in c[0]])
-                         - 1] if pages else None
-            if item is None:
-                item = pages[-1]
+            st = str(params.get("Sel_StCd"))
+            pg = int(params.get("PAGE_JUMP"))
+            seq = pages.get(st) or []
+            item = seq[pg - 1] if pg - 1 < len(seq) else {
+                "PROD_INFO_GRP": [], "TOTAL_REC": 0}
             if isinstance(item, Exception):
                 raise item
             return _R(item)
@@ -131,25 +135,29 @@ def test_parse_ccb_benchmark_from_text():
 # ---------- fetch/collect ----------
 
 def test_fetch_ccb_products_pages(monkeypatch):
-    calls = _patch_ccb(monkeypatch, [
-        _page([CCB_ITEM] * 10, 15), _page([CCB_ITEM] * 5, 15)])
+    p1 = _page([dict(CCB_ITEM, IvsmPd_ECD=f"CCB{i}") for i in range(200)],
+               205)  # 满页 200 才翻页(REC_IN_PAGE=200)
+    p2 = _page([dict(CCB_ITEM, IvsmPd_ECD="CCBX") for _ in range(5)], 205)
+    calls = _patch_ccb(monkeypatch, {"1": [p1, p2]})
     rows, ok, err = wealth.fetch_ccb_products()
     assert ok is True, err
-    assert len(rows) == 15
-    api_calls = [c for c in calls if "WCCMainPlatV5" in c[0]]
-    assert api_calls[1][1]["PAGE_JUMP"] == "2"  # 翻页参数递增
+    assert len(rows) == 205
+    api_calls = [c for c in calls if "WCCMainPlatV5" in c[0]
+                 and str(c[1].get("Sel_StCd")) == "1"]
+    assert api_calls[1][1]["PAGE_JUMP"] == "2"  # St=1 状态内翻页递增
 
 
 def test_fetch_ccb_whole_batch_fail(monkeypatch):
-    _patch_ccb(monkeypatch, [_page([CCB_ITEM] * 10, 25),
-                             requests.ConnectionError("p2")])
+    p1 = _page([dict(CCB_ITEM, IvsmPd_ECD=f"CCB{i}") for i in range(200)],
+               400)
+    _patch_ccb(monkeypatch, {"1": [p1, requests.ConnectionError("p2")]})
     rows, ok, err = wealth.fetch_ccb_products()
     assert ok is False and rows == []
 
 
 def test_collect_ccb_products_upserts(fresh_db, monkeypatch):
     items = [dict(CCB_ITEM, IvsmPd_ECD=f"CCB{i}") for i in range(3)]
-    _patch_ccb(monkeypatch, [_page(items, 3)])
+    _patch_ccb(monkeypatch, {"1": [_page(items, 3)]})
     n, ok, err = wealth.collect_ccb_products()
     assert ok is True and n == 3
     rows = db.query_rows("wealth_product")

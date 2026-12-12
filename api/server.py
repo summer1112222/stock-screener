@@ -66,6 +66,7 @@ def _startup_warm():
     _warm_quality_cache_background()
     _backfill_lhb_recent_background()
     _warm_wealth_nav_background()
+    _warm_wealth_njcb_backfill_background()
 
 # 启动即建表，避免首次访问 /api/* (未经 /api/refresh) 时 "no such table" 500
 db.init_db()
@@ -479,6 +480,31 @@ WEALTH_CAND_DISCLAIMER = ("理财产品机械排序观察清单，非推荐非�
                           "盈亏自负")
 
 _wealth_nav_lock = threading.Lock()
+_wealth_njcb_lock = threading.Lock()
+
+
+def _warm_wealth_njcb_backfill_background():
+    """南银首次全量回填(空库触发):公告列表数千条×PDF≈数小时,后台跑
+    不阻塞任何请求;已有足量 njcb 数据(≥100 行)时跳过(日常增量走
+    refresh)。失败静默(下次启动再试)。"""
+    try:
+        n = len(db.query_rows("wealth_product", where="bank = 'njcb'"))
+    except Exception:
+        n = 0
+    if n >= 100:
+        return  # 已回填
+    if not _wealth_njcb_lock.acquire(blocking=False):
+        return
+
+    def _run():
+        try:
+            _wealth_collect_njcb(full=True)
+        except Exception:
+            pass
+        finally:
+            _wealth_njcb_lock.release()
+    threading.Thread(target=_run, daemon=True,
+                     name="warm-wealth-njcb").start()
 
 
 def _warm_wealth_nav_background():
