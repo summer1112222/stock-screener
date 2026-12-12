@@ -724,7 +724,7 @@ def fetch_njcb_products(max_products: int | None = 20, max_pages: int = 2,
     for _ in range(max_pages):
         try:
             r = requests.get(list_url, headers=headers, timeout=_TIMEOUT)
-            r.encoding = r.apparent_encoding or "utf-8"
+            r.encoding = "utf-8"  # 南银站固定 UTF-8,apparent_encoding 摇摆致翻页中断
         except Exception:  # 列表页失败即止(首页失败才整体失败)
             break
         page_links = _NJCB_ARTICLE_RE.findall(r.text)
@@ -751,7 +751,7 @@ def fetch_njcb_products(max_products: int | None = 20, max_pages: int = 2,
     for link in links:
         try:
             dr = requests.get(link, headers=headers, timeout=_TIMEOUT)
-            dr.encoding = dr.apparent_encoding or "utf-8"
+            dr.encoding = "utf-8"
             m_pdf = _NJCB_PDF_RE.search(dr.text)
             if not m_pdf:
                 errs.append(f"{link[-30:]}: 无PDF附件")
