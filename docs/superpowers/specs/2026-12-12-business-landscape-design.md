@@ -115,15 +115,21 @@
 
 **问题**：v1 的 B1 假设"数据在攒"没有成立——本地服务未常跑，`list_track` 无新样本，周报停在 W48。上架卖的核心故事没有任何证据在积累。
 
-**方案（本地双轨样本）**：
+**轨道变更（2026-12-13，用户确认）**：本机"暂时不开"，两条本机轨道失去前提；云托管实例已常驻（用户控制台确认）——**云端轨道提前到提审前**（原方案 2 是提审后切换）。代价=实例常驻费用提前开始；换来样本窗口从现在滚动。
 
-1. **本机轨道**（提审前唯一轨道）：本机 Docker 常开或加本机计划任务——每日盘后 `/api/refresh` + 三清单一次默认参数调用（warmup 已有此机制，确认其在本地也跑）+ 每周 `weekly_diagnosis`。成本：让家里这台机器每个交易日 16:10 后活着约 1 小时。
-2. **云端轨道**（提审后切换）：种子库继承 + 云托管 16:10 cron（部署形态已就绪，`REFRESH_CRON` 已接线）持续积累；上架后公开面流量本身也会落样本（tracker 全记管道）。
-3. 周报继续自动化产出（v1 B1 已建 `weekly_diagnosis`，只欠持续运行的环境）；顺手清 v1 终审 deferred 的 #1（周报 `as_of` 用 `Asia/Shanghai`，云端 UTC cron 归错周——必修，见 memory `arch-opt-deferred-minors`）。
+**实现（2026-12-13 落地）**：
+
+1. `scripts/daily_track.py`：交易日盘后依次调三清单路由（默认参数→tracker 落库）+ `/api/track/fill` 幂等回填；非交易日零调用退出；**当日已有默认组记录的模块跳过**（防 cron 时区漂移/重试的重复样本）；"今天"按 CST 判定（UTC 容器自愈）；依赖全注入可测。
+2. `docker-entrypoint.sh`：默认 crontab 1 行→3 行（16:10 refresh / 17:00 daily_track / 周日 21:00 weekly_diagnosis，北京时间语义）；新增 `TRACK_CRON`/`WEEKLY_CRON` 逐行覆盖（REFRESH_CRON 语义从"整体覆盖"收窄为"只覆盖 refresh 行"）；尽力把 /etc/localtime 对齐 Asia/Shanghai（镜像有 zoneinfo 时默认行字面生效，否则 UTC 漂移 +8h 由脚本层自愈）。
+3. `weekly_diagnosis` 的 `as_of` 改按 CST 取日（修 v1 终审 deferred #1——UTC 容器周日凌晨跑归错 ISO 周）。
+4. `/api/track/export` 只读路由（module/mode/date_from/date_to 过滤下推 SQL）：**发版前云端样本回收出口**——云托管发新版本=实例重建回种子快照，云端攒的 list_track 须先经此拉回本地、经 `prepare_cloud_db` 并入种子再发版（种子更新流程加一步前置导出）。
+5. 周报 `--out-dir /app/var/diagnosis`（实例重建即丢，周报属可再生产物可接受；样本本体经 4 回收）。
 
 **验收**：连续 4 期周报产出且样本行数单调增长；三清单各至少 1 条区分度结论（哪怕阴性）。
 
 **非目标**：不做自动调权（B3 仍为人工决策+透明度报告更新）。
+
+**云端部署前置**（发新版本时）：① 先 `/api/track/export` 拉回云端样本；② 实例时区经 `/api/build-info` 的 entrypoint_ran 时间戳取证，非北京语义则设 TRACK_CRON/WEEKLY_CRON 校准。
 
 ### 5.2 B2' 产品分层正式版（P1，随提审准备）
 
@@ -183,6 +189,5 @@
 ## 10. 留给后续的未定项（Builder/后续 brainstorm）
 
 - **B4 下一扩源目标**：机构轴 vs 产品类型轴的具体下一个目标（含数据源侦察），需单独 brainstorm 后出 spec。
-- **B1' 本机轨道的实现载体**：Windows 计划任务 / 本机 cron 模拟 / 手动习惯——实施时按用户日常使用模式定（是"常开 Docker"还是"每天手动开一下"）。
-- **周报 as_of 时区修复**的具体修法已在 memory 记录（ZoneInfo），实施即搬。
+- **云端时区取证**：实例真实时区经 `/api/build-info` 的 entrypoint_ran.txt 时间戳确认；非北京语义则发版时设 TRACK_CRON/WEEKLY_CRON 校准（见 §5.1 部署前置）。
 - 架构图的视觉细节（配色/布局）由实施者按 artifact 规范自定，不影响版图语义。
