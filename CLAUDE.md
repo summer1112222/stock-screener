@@ -124,7 +124,7 @@ node --test tests/miniprogram/
 
 ## 改动检查清单
 
-> **设计文档**：`docs/superpowers/specs/` 当前存 31 份设计 spec，`docs/superpowers/plans/` 当前存 34 份实施 plan；按要改的领域先读对应文档，拿到”为什么这么设计”的上下文比读代码回溯快。`backtest-realism`、`chip-distribution` 目前仅有 spec；其余文档以目录实际文件为准。
+> **设计文档**：`docs/superpowers/specs/` 当前存 32 份设计 spec，`docs/superpowers/plans/` 当前存 35 份实施 plan；按要改的领域先读对应文档，拿到”为什么这么设计”的上下文比读代码回溯快。**业务方向（版图/分层/各域优先级）以 `2026-12-12-business-landscape-design.md` 为准**（业务版图 v2：四域×三层，固收域入自用面、验证闭环救活 P0、冻结范围收窄为小程序路由+部署面；取代 2026-11-24 方案的业务篇，技术篇仍有效）。`backtest-realism`、`chip-distribution` 目前仅有 spec；其余文档以目录实际文件为准。
 
 - 新增/修改小程序页面(`miniprogram/`) → **后端零改动**约束不变(不改 `api/`/`data/`/`screener/`/`backtest/`/`web/`)；页面 JS 保持薄壳(setData+事件绑定)，聚合/格式化/参数串逻辑下沉 `utils/*.js` 纯函数并同步 `tests/miniprogram/test-*.js`(文件名**连字符**，`node --test` 目录模式默认只匹配 `test-*.js`)；**必须 CommonJS 非 ESM**；quality 请求必须 `timeout=170000, retry=true` 且默认参数只能经 `quality_view.QUALITY_DEFAULT_PATH`(limit=10/max_corr=0.85 对齐 warmup/tracker，勿在页面写死 50/0.6)；缺失字段显示 '—' 不得渲染 NaN/undefined；disclaimer 照后端返回口径不新造；新增页面记得 `app.json` pages 注册 + 页面 json `usingComponents` cross-bar 路径；**上架降敏约定(2026-11-27)**：对用户可见文案（tab 名/页面标题/空态提示）用中性机械词（资金流向/因子评分/动量统计类口径，勿新造"主力动向/优质/强势"类敏感词），disclaimer 管道照后端返回口径不动；**传输模式只经 `config.js` 三键切换**（改传输行为动 `utils/api.js` 时同步 `test-api-cloud.js`，未知 mode 必须回落 local）。设计/实施文档见 `docs/superpowers/specs/2026-11-18-miniprogram-penghaozhe-design.md`、`docs/superpowers/plans/2026-11-19-miniprogram-penghaozhe.md`，上架方案见 `docs/superpowers/specs/2026-11-21-miniprogram-publish-design.md` 与 `docs/superpowers/plans/2026-11-21-miniprogram-publish.md`。
 
