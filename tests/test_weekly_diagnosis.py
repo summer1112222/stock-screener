@@ -107,3 +107,33 @@ def test_main_writes_idempotent(monkeypatch, tmp_path):
     p2 = main(["--out-dir", str(tmp_path)])
     assert p2 == p1
     assert len(list(tmp_path.glob("*.md"))) == 1  # 幂等:同周只一个文件
+
+
+def test_as_of_utc_sunday_night_maps_to_cst_monday():
+    """UTC 容器周日凌晨-早晨跑 cron 时,as_of 须按北京时区归日(归错 ISO 周的根因)。
+
+    场景(deferred minors #1):UTC 2026-12-13 22:00(周日)= 北京 2026-12-14 06:00
+    (周一) → 应归周一,周报落 2026-W51 而非 W50。
+    """
+    from datetime import datetime, timezone
+    from scripts import weekly_diagnosis as wd
+    from zoneinfo import ZoneInfo
+
+    d = wd._as_of(datetime(2026, 12, 13, 22, 0, tzinfo=timezone.utc))
+    assert d == date(2026, 12, 14)
+    assert d.isocalendar()[1] == 51  # W51,非 W50
+
+    # 真实系统有 tzdata 时,naive/未注入路径也按 CST 折算
+    if ZoneInfo("Asia/Shanghai") is not None:
+        d2 = wd._as_of()  # 真实时钟
+        assert isinstance(d2, date)
+
+
+def test_as_of_falls_back_when_no_tzdata(monkeypatch):
+    """无 tzdata(_CST=None)退 naive 取日期不崩(同 data/calendar 惯例)。"""
+    from datetime import datetime, timezone
+    from scripts import weekly_diagnosis as wd
+
+    monkeypatch.setattr(wd, "_CST", None)
+    d = wd._as_of(datetime(2026, 12, 14, 1, 0, tzinfo=timezone.utc))
+    assert d == date(2026, 12, 14)  # 直接取 UTC 日期(退化为容器本地语义)

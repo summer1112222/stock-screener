@@ -185,7 +185,6 @@ def test_collect_does_not_delete_manual_rows(fresh_db):
          "term_days": 365, "rate": 0.015, "min_amount": 200000,
          "source": "手工录入", "fetch_date": wealth._today()}
         for b in ("nbcb", "njcb", "ccb")])
-    monkey = None
     # 直调三家 collect(网络层 mock 不可达——用静态 ccb 与解析空跳过法:
     # nbcb/njcb 采集失败(0,False)不删;ccb 静态成功会执行 DELETE)
     wealth.collect_ccb_deposits()

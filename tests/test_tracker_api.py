@@ -85,3 +85,34 @@ def test_sm_today_records_head_when_default(monkeypatch):
     cli.get("/api/smart-money/today?limit=500")
     assert rec and rec[0][1] == "today:custom"
     assert len(rec[0][3]) == 20
+
+
+def test_track_export_ok(monkeypatch):
+    """list_track 只读导出(发版前云端样本回收出口):返回 rows+count,挂 bt_disclaimer。"""
+    rows = [{"module": "quality", "mode": "strict", "date": "2026-12-12",
+             "code": "600000", "rank": 1, "score": 80.0, "meta_json": "{}"}]
+    monkeypatch.setattr("api.server.db.query_rows",
+                        lambda t, where="", params=(), order_by="", limit=0: rows)
+    r = client.get("/api/track/export?module=quality&limit=100")
+    d = r.json()
+    assert d["data"]["count"] == 1
+    assert d["data"]["rows"][0]["module"] == "quality"
+    assert "bt_disclaimer" in d
+
+
+def test_track_export_filters_pushed_to_query(monkeypatch):
+    """module/date_from/date_to 过滤下推 SQL,order 按 date DESC。"""
+    captured = {}
+
+    def _q(t, where="", params=(), order_by="", limit=0):
+        captured.update(table=t, where=where, params=params,
+                        order_by=order_by, limit=limit)
+        return []
+
+    monkeypatch.setattr("api.server.db.query_rows", _q)
+    client.get("/api/track/export?module=nextday&date_from=2026-12-01&date_to=2026-12-13")
+    assert captured["table"] == "list_track"
+    assert "module=?" in captured["where"]
+    assert "date>=?" in captured["where"] and "date<=?" in captured["where"]
+    assert captured["params"] == ("nextday", "2026-12-01", "2026-12-13")
+    assert "date DESC" in captured["order_by"]

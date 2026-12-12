@@ -114,3 +114,51 @@ def test_refresh_cron_env_overrides_default(tmp_path):
     env["REFRESH_CRON"] = "30 15 * * * curl -s -X POST http://localhost:8000/api/refresh"
     subprocess.run([SH, str(ENTRY)], env=env, capture_output=True, timeout=30)
     assert "30 15" in tabfile.read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(SH is None, reason="sh 不在 PATH(非 Git Bash 环境)")
+def test_default_three_cron_lines(tmp_path):
+    """B1' 云端轨道:默认 crontab 三行(refresh/daily_track/weekly_diagnosis),
+    全部输出接 PID1 stdout,命令段无 %(vixie-cron 换行陷阱)。"""
+    d = _fake_bin(tmp_path)
+    tabfile = tmp_path / "crontab_received"
+    _write_exec(d / "crontab", f"#!/bin/sh\ncat > '{tabfile.as_posix()}'\n")
+    _write_exec(d / "cron", "#!/bin/sh\nexit 0\n")
+    _write_exec(d / "uvicorn", "#!/bin/sh\nexit 0\n")
+    env = os.environ.copy()
+    env["PATH"] = str(d) + os.pathsep + env.get("PATH", "")
+    for k in ("REFRESH_CRON", "TRACK_CRON", "WEEKLY_CRON"):
+        env.pop(k, None)
+    subprocess.run([SH, str(ENTRY)], env=env, capture_output=True, timeout=30)
+    tab = tabfile.read_text(encoding="utf-8")
+    assert "/api/refresh" in tab
+    assert "scripts.daily_track" in tab
+    assert "scripts.weekly_diagnosis" in tab
+    assert "/app/var/diagnosis" in tab
+    # 三条行都接容器日志,且命令段不含 %(cron 换行陷阱)
+    assert tab.count("/proc/1/fd/1") >= 3
+    for line in tab.splitlines():
+        if line.strip() and not line.startswith("#"):
+            assert "%" not in line, f"cron 命令段含 %: {line!r}"
+
+
+@pytest.mark.skipif(SH is None, reason="sh 不在 PATH(非 Git Bash 环境)")
+def test_track_and_weekly_cron_env_override(tmp_path):
+    """TRACK_CRON/WEEKLY_CRON 各自覆盖本行;REFRESH_CRON 只替换 refresh 行,
+    track/weekly 默认行仍在(行为从'整体覆盖'收窄为'逐行覆盖')。"""
+    d = _fake_bin(tmp_path)
+    tabfile = tmp_path / "crontab_received"
+    _write_exec(d / "crontab", f"#!/bin/sh\ncat > '{tabfile.as_posix()}'\n")
+    _write_exec(d / "cron", "#!/bin/sh\nexit 0\n")
+    _write_exec(d / "uvicorn", "#!/bin/sh\nexit 0\n")
+    env = os.environ.copy()
+    env["PATH"] = str(d) + os.pathsep + env.get("PATH", "")
+    env["TRACK_CRON"] = "30 18 * * * python -m scripts.daily_track"
+    env["WEEKLY_CRON"] = "0 22 * * 0 python -m scripts.weekly_diagnosis --out-dir /app/var/diagnosis"
+    env["REFRESH_CRON"] = "15 16 * * * curl -s -X POST http://localhost:8000/api/refresh"
+    subprocess.run([SH, str(ENTRY)], env=env, capture_output=True, timeout=30)
+    tab = tabfile.read_text(encoding="utf-8")
+    assert "30 18" in tab and "15 16" in tab
+    assert "0 22" in tab
+    assert tab.count("daily_track") == 1  # 覆盖生效,无默认行残留
+    assert tab.count("weekly_diagnosis") == 1

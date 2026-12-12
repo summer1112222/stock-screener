@@ -11,7 +11,16 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from datetime import date
+from datetime import date, datetime
+
+try:
+    from zoneinfo import ZoneInfo
+
+    #: 周报归属日期须按北京时区取:UTC 容器凌晨/早晨跑 cron 时 date.today() 会把
+    #: 报告归错 ISO 周(云端 cron 接线必修项,同 data/calendar 时区坑先例)。
+    _CST: "ZoneInfo | None" = ZoneInfo("Asia/Shanghai")
+except Exception:
+    _CST = None  # 无 tzdata(系统+pip 均无)→退 naive date 不崩
 
 from data import db
 from scripts.diagnose_ranking import (head_vs_all, factor_deciles,
@@ -222,13 +231,23 @@ def collect(modules: tuple = ("nextday", "quality", "smart_money"),
     return out
 
 
+def _as_of(now: "datetime | None" = None) -> date:
+    """周报归属日:aware now 折算北京时区(UTC 容器周日凌晨=北京周一,归对 ISO 周);
+    无 tzdata 退 naive 直接取日期(now 可注入测试)。"""
+    if now is None:
+        now = datetime.now(_CST) if _CST is not None else datetime.now()
+    if now.tzinfo is not None and _CST is not None:
+        return now.astimezone(_CST).date()
+    return now.date()
+
+
 def main(argv: list | None = None) -> Path:
     """CLI 入口:采集→渲染→落盘。返回周报文件路径(同 ISO 周幂等覆盖)。"""
     import argparse
     p = argparse.ArgumentParser(description="排序有效性周报(只读 list_track,合规:历史统计事实非预测)")
     p.add_argument("--out-dir", default="docs/diagnosis", help="输出目录(云端 cron 用 /app/var/diagnosis)")
     args = p.parse_args(argv)
-    as_of = date.today()
+    as_of = _as_of()
     modules = collect(as_of=as_of)
     md = render_report(modules, as_of)
     path = report_path(as_of=as_of, out_dir=args.out_dir)

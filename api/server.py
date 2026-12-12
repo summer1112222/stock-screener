@@ -1311,6 +1311,32 @@ def track_summary(module: str | None = Query(None), mode: str | None = Query(Non
     return _wrap(res, {"bt_disclaimer": "历史清单机械追踪统计,非预测,不构成投资建议,盈亏自负。"})
 
 
+@app.get("/api/track/export")
+def track_export(module: str | None = Query(None), mode: str | None = Query(None),
+                 date_from: str | None = Query(None), date_to: str | None = Query(None),
+                 limit: int = Query(20000, ge=1, le=200000)):
+    """list_track 只读导出(B1' 云端样本回收出口):发新版本=实例重建回种子快照,
+    云端攒的追踪样本须先经此路由拉回本地再并入种子。只读不触网不改排序。"""
+    conds, params = [], []
+    if module:
+        conds.append("module=?")
+        params.append(module)
+    if mode:
+        conds.append("mode=?")
+        params.append(mode)
+    if date_from:
+        conds.append("date>=?")
+        params.append(date_from)
+    if date_to:
+        conds.append("date<=?")
+        params.append(date_to)
+    rows = db.query_rows("list_track", where=" AND ".join(conds),
+                         params=tuple(params),
+                         order_by="date DESC, module, mode, rank", limit=limit)
+    return _wrap({"rows": rows, "count": len(rows)},
+                 {"bt_disclaimer": "历史清单机械追踪统计,非预测,不构成投资建议,盈亏自负。"})
+
+
 
 
 @app.get("/api/buffett")
