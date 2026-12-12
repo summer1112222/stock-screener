@@ -137,7 +137,7 @@ def test_collect_njcb_full_batched(fresh_db, monkeypatch):
         if ".pdf" in url:
             return _R(content=b"pdf")
         raise AssertionError(f"unexpected: {url}")
-    monkeypatch.setattr(wealth.requests, "get", fake_get)
+    monkeypatch.setattr(wealth._NJCB_REQ, "get", fake_get)
     monkeypatch.setattr(wealth, "_NJCB_SLEEP", 0)
     monkeypatch.setattr(wealth, "_pdf_text_from_bytes",
                         lambda data: PDF_TEXT if data else "")
@@ -189,7 +189,7 @@ def test_collect_njcb_full_backfill_on_empty(fresh_db, monkeypatch):
         if ".pdf" in url:
             return _R(content=b"pdf")
         raise AssertionError(f"unexpected: {url}")
-    monkeypatch.setattr(wealth.requests, "get", fake_get)
+    monkeypatch.setattr(wealth._NJCB_REQ, "get", fake_get)
     # 空库 + full=True: 翻到第 2 页(两页各 2 条公告→4 行)
     n, ok, err = wealth.collect_njcb_products(full=True)
     assert ok is True

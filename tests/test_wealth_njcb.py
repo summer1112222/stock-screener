@@ -60,7 +60,7 @@ def _patch_get(monkeypatch, seq):
                     raise resp
                 return resp
         raise AssertionError(f"unexpected url: {url}")
-    monkeypatch.setattr(wealth.requests, "get", fake_get)
+    monkeypatch.setattr(wealth._NJCB_REQ, "get", fake_get)
     return calls
 
 

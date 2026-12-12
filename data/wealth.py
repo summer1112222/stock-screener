@@ -709,6 +709,12 @@ def _parse_njcb_pdf_text(text: str, fetch_date: str) -> dict | None:
     }
 
 
+# 南银专用直连会话(trust_env=False 绕系统代理——实测回填走代理 7897
+# 时 PDF 下载慢速/连接堆积 CLOSE_WAIT,直连正常)
+_NJCB_REQ = requests.Session()
+_NJCB_REQ.trust_env = False
+
+
 def fetch_njcb_products(max_products: int | None = 20, max_pages: int = 2,
                         fetch_date: str | None = None,
                         on_batch=None) -> tuple[list[dict], bool, str]:
@@ -725,7 +731,7 @@ def fetch_njcb_products(max_products: int | None = 20, max_pages: int = 2,
     list_url = _NJCB_LIST
     for _ in range(max_pages):
         try:
-            r = requests.get(list_url, headers=headers, timeout=_TIMEOUT)
+            r = _NJCB_REQ.get(list_url, headers=headers, timeout=_TIMEOUT)
             r.encoding = "utf-8"  # 南银站固定 UTF-8,apparent_encoding 摇摆致翻页中断
         except Exception:  # 列表页失败即止(首页失败才整体失败)
             break
@@ -752,7 +758,7 @@ def fetch_njcb_products(max_products: int | None = 20, max_pages: int = 2,
     errs = []
     for link in links:
         try:
-            dr = requests.get(link, headers=headers, timeout=_TIMEOUT)
+            dr = _NJCB_REQ.get(link, headers=headers, timeout=_TIMEOUT)
             dr.encoding = "utf-8"
             m_pdf = _NJCB_PDF_RE.search(dr.text)
             if not m_pdf:
@@ -761,7 +767,7 @@ def fetch_njcb_products(max_products: int | None = 20, max_pages: int = 2,
             pdf_url = m_pdf.group(1)
             pdf_url = pdf_url if pdf_url.startswith("http") else (
                 "https://www.njcb.com.cn" + pdf_url)
-            pr = requests.get(pdf_url, headers=headers, timeout=60)
+            pr = _NJCB_REQ.get(pdf_url, headers=headers, timeout=60)
             row = _parse_njcb_pdf_text(
                 _pdf_text_from_bytes(pr.content), fetch_date)
             if row:
