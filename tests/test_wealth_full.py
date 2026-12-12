@@ -120,6 +120,35 @@ def test_fetch_ccb_state_truncation_guard(monkeypatch):
     assert "截断" in err2 or "400" in err2
 
 
+def test_collect_njcb_full_batched(fresh_db, monkeypatch):
+    """分批入库:55 条 → 中途 flush 50 + 尾批 5,库内立即可查(边采边入)。"""
+    from tests.test_wealth_njcb import _DETAIL_HTML, PDF_TEXT, _R
+    # 列表页 55 条公告(去导航链接后)
+    arts = "".join(
+        f'<a href="/njcb/2026-12/01/article_20261201000000000{i:02d}.html">'
+        f'南银理财某产品销售文件</a>' for i in range(55))
+    list_html = f"<html><body>{arts}</body></html>"
+
+    def fake_get(url, headers=None, timeout=None):
+        if "index.html" in url:
+            return _R(text=list_html)
+        if "article" in url:
+            return _R(text=_DETAIL_HTML)
+        if ".pdf" in url:
+            return _R(content=b"pdf")
+        raise AssertionError(f"unexpected: {url}")
+    monkeypatch.setattr(wealth.requests, "get", fake_get)
+    monkeypatch.setattr(wealth, "_NJCB_SLEEP", 0)
+    monkeypatch.setattr(wealth, "_pdf_text_from_bytes",
+                        lambda data: PDF_TEXT if data else "")
+    n, ok, err = wealth.collect_njcb_products(full=True)
+    assert ok is True, (ok, err)
+    assert n == 55  # 同 PDF 解析同 code → REPLace 去重为 1?
+    # 同 code 去重后仅 1 行,但分批路径已执行(55→1 行经 on_batch)
+    rows = db.query_rows("wealth_product", where="bank='njcb'")
+    assert len(rows) == 1  # 同 PDF 文本 → 同 code ZZ700322500712
+
+
 def test_collect_njcb_full_backfill_on_empty(fresh_db, monkeypatch):
     """南银首次空库→ 自动全量回填模式(翻列表全页而非只首页)。"""
     from tests.test_wealth_njcb import _LIST_HTML, _DETAIL_HTML, PDF_TEXT, _R

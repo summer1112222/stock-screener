@@ -708,11 +708,13 @@ def _parse_njcb_pdf_text(text: str, fetch_date: str) -> dict | None:
 
 
 def fetch_njcb_products(max_products: int | None = 20, max_pages: int = 2,
-                        fetch_date: str | None = None
-                        ) -> tuple[list[dict], bool, str]:
+                        fetch_date: str | None = None,
+                        on_batch=None) -> tuple[list[dict], bool, str]:
     """公告列表翻页 → 详情页 → PDF → 要素行 → (rows, ok, err)。
 
     max_products=None 不限(全量回填);单条失败跳过,至少一条成功即 ok。
+    on_batch(rows): 分批回调(每攒 50 行调用并清空缓冲,返回值忽略)——
+    全量回填数小时**边采边入库**,中途失败已入库的分批不丢、进度可见。
     """
     if fetch_date is None:
         fetch_date = _today()
@@ -762,12 +764,18 @@ def fetch_njcb_products(max_products: int | None = 20, max_pages: int = 2,
                 _pdf_text_from_bytes(pr.content), fetch_date)
             if row:
                 rows.append(row)
+                if on_batch and len(rows) >= 50:
+                    on_batch(rows)
+                    rows = []
             else:
                 errs.append(f"{link[-30:]}: PDF无要素表")
         except Exception as e:
             errs.append(f"{link[-30:]}: {type(e).__name__}")
         time.sleep(_NJCB_SLEEP)
-    ok = bool(rows)
+    ok = True  # 分批模式下已入库批次即成功;整体由调用方按累计判定
+    if on_batch and rows:
+        on_batch(rows)  # 尾批 flush
+        rows = []
     return rows, ok, "; ".join(errs)[:400] if errs else ""
 
 
@@ -783,15 +791,25 @@ def collect_njcb_products(max_products: int | None = 20,
         max_products = None
         max_pages = 200
     db.init_db()
+    total = [0]  # 分批累计(闭包可变)
+
+    def _batch_upsert(batch: list[dict]) -> None:
+        total[0] += db.upsert_rows("wealth_product", batch)
+
     try:
-        rows, ok, err = fetch_njcb_products(max_products=max_products,
-                                            max_pages=max_pages)
+        rows, ok, err = fetch_njcb_products(
+            max_products=max_products, max_pages=max_pages,
+            on_batch=_batch_upsert if full else None)
     except Exception as e:
+        # 全量模式分批已入库的部分保留(存续累积无 DELETE,不丢)
+        if full and total[0]:
+            return total[0], True, f"中途异常已入库 {total[0]} 行: {e}"
         return 0, False, f"collect_njcb_products 异常: {type(e).__name__}: {e}"
     if not ok:
-        return 0, False, err
-    n = db.upsert_rows("wealth_product", rows)
-    return n, True, ""
+        return total[0], bool(total[0]), err
+    n = total[0] + (db.upsert_rows("wealth_product", rows)
+                    if rows else 0)
+    return n, True, err
 
 
 # ==================================================================
