@@ -149,6 +149,18 @@ def test_collect_njcb_full_batched(fresh_db, monkeypatch):
     assert len(rows) == 1  # 同 PDF 文本 → 同 code ZZ700322500712
 
 
+def test_njcb_next_page_regex_anchors_next_text():
+    """翻页正则须锚定'下一页'文本:第2页分页控件上一页(-1)tagname 在前,
+    裸 tagname 正则会误取上一页→死循环 1↔2 页(实测回填只入 26 行)。"""
+    page2 = '''
+    <a tagname="/x/e6b25c36-1.html" class="pagingNormal">上一页</a>
+    <a onclick="q(this,'/x/e6b25c36-3.html')" tagname="/x/e6b25c36-3.html"
+       class="pagingNormal">下一页</a>
+    '''
+    m = wealth._NJCB_NEXT_RE.search(page2)
+    assert m and m.group(1).endswith("e6b25c36-3.html")  # 取下一页非上一页
+
+
 def test_collect_njcb_full_backfill_on_empty(fresh_db, monkeypatch):
     """南银首次空库→ 自动全量回填模式(翻列表全页而非只首页)。"""
     from tests.test_wealth_njcb import _LIST_HTML, _DETAIL_HTML, PDF_TEXT, _R

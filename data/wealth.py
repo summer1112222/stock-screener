@@ -583,7 +583,9 @@ _NJCB_LIST = ("https://www.njcb.com.cn/njcb/grjr/_301379/lc73/zycp/"
               "558542/559192/index.html")
 _NJCB_ARTICLE_RE = re.compile(r'href=["\']([^"\']*article_[^"\']+)["\']')
 _NJCB_PDF_RE = re.compile(r'href=["\']([^"\']*\.pdf)["\']')
-_NJCB_NEXT_RE = re.compile(r'tagname="([^"]+-\d+\.html)"')
+_NJCB_NEXT_RE = re.compile(r'tagname="([^"]+-\d+\.html)"[^>]*>\s*'
+                           r'下一页')  # 锚定"下一页"文本:第2页起分页控件
+# 上一页(-N)tagname 在前,裸 tagname 正则会误取上一页死循环 1↔2 页
 _NJCB_SLEEP = 1.0  # 单链接间隔(公告站宽容,礼貌限速)
 
 
