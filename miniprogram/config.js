@@ -1,9 +1,9 @@
 // MODE/BASE_URL 单点配置 —— 全项目唯一需要手改的文件。
-// 在家（手机同 Wi-Fi）：local 模式，BASE_URL=http://<本机局域网IP>:8000
-// 在外/正式：cloud 模式（微信云托管 wx.cloud.callContainer，免合法域名免备案，ENV_ID 必填）
-// 在外且无云环境：内网穿透地址（HTTP 即可，开发者工具/真机开调试模式不校验合法域名与证书）
+// local=开发/自用(wx.request 直连 BASE_URL，公网轻量 IP 亦可；体验版真机开调试免合法域名校验)
+// cloud=微信云托管 callContainer(免域名免备案)——2026-12-13 起云托管欠费停服，暂不可用，
+//       续费恢复或域名备案落地前勿切回。
 module.exports = {
-  MODE: 'cloud',  // 'local'=开发(局域网 wx.request) | 'cloud'=正式(云托管 callContainer)
-  ENV_ID: 'prod-d3gbumhx366e6b5e7', // 微信云托管环境 ID(2026-11-27 Gate 0 开通实得)
-  BASE_URL: 'http://192.168.1.6:8000' // 本机局域网 IP(2026-11-20 ipconfig 实查;DHCP 变网段时需改此值)
+  MODE: 'local',  // 'local'=直连 | 'cloud'=云托管 callContainer(欠费停用中)
+  ENV_ID: 'prod-d3gbumhx366e6b5e7', // 微信云托管环境 ID(停服中,仅留档)
+  BASE_URL: 'http://43.142.30.192:8000' // 腾讯云轻量 B1' 后端(2026-12-13 迁移,公网直连)
 };

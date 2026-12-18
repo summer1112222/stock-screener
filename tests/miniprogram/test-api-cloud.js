@@ -26,7 +26,9 @@ test('local 模式拼 BASE_URL', async () => {
   api.setMode('local');
   const get = capture();
   await api.request({ path: '/api/health' });
-  assert.ok(get().url.startsWith('http://192.168.1.6:8000/api/health'));
+  // BASE_URL 是 config.js 单点配置（随部署环境换 IP），断言拼上当前配置值而非硬编码
+  const { BASE_URL } = require('../../miniprogram/config.js');
+  assert.ok(get().url.startsWith(BASE_URL + '/api/health'), `url=${get().url}`);
   assert.strictEqual(get().path, undefined);
 });
 
