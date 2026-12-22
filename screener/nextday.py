@@ -41,6 +41,47 @@ _TDX_ENRICH_K = 40  # TDX 实时/财务补全只覆盖前 N 名，避免全市�
 _HISTORY_FILL_K = 40  # TDX 自动补历史只覆盖涨幅靠前的小名单，避免阻塞全市场
 _CACHE: dict[tuple, tuple] = {}
 _CACHE_TTL = 30
+# 盘后 TTL(2026-12-21)：数据日更，实测冷算 ~34s，盘后 30s 过期即整轮重算；
+# 过期旧结果经 _swr_stale 秒回+后台 daemon 重算(与 backtest/quality 同范式)。
+_CACHE_TTL_AFTER = 1800
+_ND_INFLIGHT: set = set()  # SWR 后台重算在途守卫(key 集)
+_STALE_NOTE = "stale(缓存已过期,后台重算中,以下为上次计算结果)"
+
+
+def _in_session() -> bool:
+    """盘中判定(复用 backtest.quality._is_in_session，lazy import 避模块级循环)。"""
+    try:
+        from backtest.quality import _is_in_session
+        return bool(_is_in_session())
+    except Exception:
+        return False
+
+
+def _swr_stale(key, params) -> "dict | None":
+    """stale-while-revalidate(2026-12-21)：TTL 过期但有旧缓存时秒回旧结果
+    (标注 result_cache 诚实披露)，并起 daemon 线程用原参数重算刷新缓存——
+    重算线程重入 nextday_strong_rank 时 key 已在 inflight → 落到同步重算不走 SWR。
+    返回标注副本 dict；无旧缓存返 None。后台失败不抛(自担,下次请求再触发)。"""
+    hit = _CACHE.get(key)
+    if hit is None:
+        return None
+    out = dict(hit[1])
+    out["result_cache"] = _STALE_NOTE
+    if key in _ND_INFLIGHT:
+        return out
+
+    def _bg():
+        try:
+            nextday_strong_rank(**params)
+        except Exception:
+            pass
+        finally:
+            _ND_INFLIGHT.discard(key)
+
+    import threading
+    _ND_INFLIGHT.add(key)
+    threading.Thread(target=_bg, daemon=True, name="nextday-swr-refresh").start()
+    return out
 # A 段穿透标注：行业景气只需"被评分热点板块"成分股（有界,勿全板块扫——全量 ~500 行业
 # 板块逐个 THS 抓取曾致冷缓存 316s > 前端 120s AbortError,见 CLAUDE.md cross-list-annotate）。
 _SECTOR_CTX_K = 20          # 按资金净流入降序取前 N 个热点行业板块
@@ -863,9 +904,21 @@ def nextday_strong_rank(universe: str = "stock",
            min_turnover, max_price, min_mv, max_mv, max_pe, exclude_st,
            selection_mode)
     now = datetime.now()
+    ttl = _CACHE_TTL if _in_session() else _CACHE_TTL_AFTER
     hit = _CACHE.get(key)
-    if hit and (now - hit[0]).total_seconds() < _CACHE_TTL:
+    if hit and (now - hit[0]).total_seconds() < ttl:
         return hit[1]
+    # SWR(2026-12-21)：过期旧缓存秒回+后台 daemon 重算，免首开/审核 34s 级冷算等待；
+    # bg 线程重入时 key 已在 inflight → 落到下方同步重算。仅标注不改结果。
+    if hit and key not in _ND_INFLIGHT:
+        _params = dict(universe=universe, codes=codes, limit=limit, days=days,
+                       min_change_pct=min_change_pct, min_turnover=min_turnover,
+                       max_price=max_price, min_mv=min_mv, max_mv=max_mv,
+                       max_pe=max_pe, exclude_st=exclude_st,
+                       selection_mode=selection_mode)
+        _stale = _swr_stale(key, _params)
+        if _stale is not None:
+            return _stale
 
     base = {"universe": universe, "count": 0, "items": [], "limit": limit,
             "days": days, "filters": p,

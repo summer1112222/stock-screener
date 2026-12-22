@@ -20,13 +20,45 @@ _SPOT_TABLE = {"stock": "stock_spot", "etf": "etf_spot"}
 _CAND_DISCLAIMER = ("多口径共振机械排序观察清单，非荐股非买卖信号，"
                     "不构成投资建议、不承诺收益。盘口微结构为实时供求机械观察，"
                     "非买卖信号；A/B 收盘后失效。市场有风险，盈亏自负。")
-# 结果级缓存(5min TTL)：quality_rank 计算重(历史+buffett+signals)，避免短时重复重算
+# 结果级缓存：盘中 30s TTL（盘口精排需高频刷新），盘后 4h（数据日更，2026-12-21
+# 由 5min 拉长——实测默认参数冷算 ~97s，5min 过期即整轮重算是 /api/quality
+# 首开/审核"无法加载完整数据"主因之一）。过期旧结果经 _swr_stale 秒回+后台重算。
 _RESULT_CACHE: dict = {}
-_RESULT_TTL = 300.0  # 秒
+_RESULT_TTL = 4 * 3600.0  # 秒(盘后)
+_REFRESH_INFLIGHT: set = set()  # SWR 后台重算在途守卫(key 集)
+_STALE_NOTE = "stale(缓存已过期,后台重算中,以下为上次计算结果)"
 _RADAR_MEMO: dict = {}
 _RADAR_TTL = 60.0
 _SHORTLIST_MEMO: dict = {}
 _SHORTLIST_TTL = 60.0
+
+
+def _swr_stale(key, params) -> "dict | None":
+    """stale-while-revalidate(2026-12-21)：TTL 过期但有旧缓存时秒回旧结果
+    (标注 result_cache 诚实披露)，并起 daemon 线程用原参数重算刷新缓存——
+    重算线程重入 quality_rank 时 key 已在 inflight → 落到同步重算不走 SWR。
+    返回标注副本 dict；无旧缓存返 None。后台失败不抛(自担,下次请求再触发)，
+    inflight 守卫防多请求叠加重复重算线程。仅缓存层行为，不改结果语义。"""
+    hit = _RESULT_CACHE.get(key)
+    if hit is None:
+        return None
+    out = dict(hit[1])
+    out["result_cache"] = _STALE_NOTE
+    if key in _REFRESH_INFLIGHT:
+        return out
+
+    def _bg():
+        try:
+            quality_rank(**params)
+        except Exception:
+            pass
+        finally:
+            _REFRESH_INFLIGHT.discard(key)
+
+    import threading as _th
+    _REFRESH_INFLIGHT.add(key)
+    _th.Thread(target=_bg, daemon=True, name="quality-swr-refresh").start()
+    return out
 
 
 def _radar_for(codes, days):
@@ -1396,6 +1428,20 @@ def quality_rank(universe="stock", days=20, weights=None, min_dims=2,
     _hit = _RESULT_CACHE.get(_key)
     if _hit and _now - _hit[0] < _ttl:
         return _hit[1]
+    # SWR(2026-12-21)：过期旧缓存秒回+后台 daemon 重算，免首开/审核 97s 级冷算等待；
+    # bg 线程重入时 _key 已在 inflight → 落到下方同步重算。仅标注不改结果。
+    if _hit and _key not in _REFRESH_INFLIGHT:
+        _params = dict(universe=universe, days=days, weights=weights,
+                       min_dims=min_dims, dim_thresh=dim_thresh,
+                       min_turnover=min_turnover, max_per_board=max_per_board,
+                       max_corr=max_corr, limit=limit, min_signals=min_signals,
+                       limit_pct=limit_pct, combo_method=combo_method,
+                       resonance_mode=resonance_mode, refine=refine,
+                       refine_pool=refine_pool, strict_quality=strict_quality,
+                       min_confidence=min_confidence, risk_penalty=risk_penalty)
+        _stale = _swr_stale(_key, _params)
+        if _stale is not None:
+            return _stale
     codes = df["code"].astype(str).tolist() if "code" in df.columns else []
     # 性能：历史收盘只加载一次，供口径1/相关性/最小方差共用(原3次→1次)
     try:
