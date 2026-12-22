@@ -101,7 +101,7 @@ Page({
         crossItems: (d.main || []).slice(0, 20),
         updateText: '更新于 ' + (r.update_time || '—'),
         statusText: '主清单 ' + (d.main || []).length + ' 只 · 耗时 ' + dt + 's' +
-          (dt < 2 ? '（缓存命中）' : ''),
+          (dt < 2 ? '（缓存命中）' : '') + (d.result_cache ? '（' + d.result_cache + '）' : ''),
         dimLights,
         degradeText: degrade,
         summaryText: summary,

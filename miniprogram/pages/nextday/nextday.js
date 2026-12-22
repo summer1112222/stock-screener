@@ -96,7 +96,8 @@ Page({
         crossItems: (d.passed_items || d.items || []).slice(0, 20),
         updateText: '更新于 ' + (r.update_time || '—'),
         summaryText: modeTag + (d.note ? d.note + '；' : '') + '共' + (d.count || 0) +
-          '只；大盘中位' + med + '；耗时' + dt + 's' + (dt < 2 ? '（缓存命中）' : ''),
+          '只；大盘中位' + med + '；耗时' + dt + 's' + (dt < 2 ? '（缓存命中）' : '') +
+          (d.result_cache ? '（' + d.result_cache + '）' : ''),
         disclaimer: d.cand_disclaimer || r.cand_disclaimer || FALLBACK_DISCLAIMER
       });
       this._render();
