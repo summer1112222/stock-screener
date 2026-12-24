@@ -17,8 +17,12 @@ if [ -f /usr/share/zoneinfo/Asia/Shanghai ]; then
 fi
 
 REFRESH_CRON="${REFRESH_CRON:-10 16 * * * curl -s -X POST http://localhost:8000/api/refresh >>/proc/1/fd/1 2>>/proc/1/fd/2}"
-TRACK_CRON="${TRACK_CRON:-0 17 * * * python -m scripts.daily_track >>/proc/1/fd/1 2>>/proc/1/fd/2}"
-WEEKLY_CRON="${WEEKLY_CRON:-0 21 * * 0 python -m scripts.weekly_diagnosis --out-dir /app/var/diagnosis >>/proc/1/fd/1 2>>/proc/1/fd/2}"
+# python 行必须 cd /app && 绝对路径(2026-12-24 云端实测坑):cron 作业环境 PATH 不含
+# /usr/local/bin(python 装在那,裸 python 报 not found)且 cwd=/root 非 /app(-m scripts
+# 找不到模块)——不加这两层,daily_track/weekly_diagnosis 每天静默失败,docker logs 只有
+# 一行 "/bin/sh: 1: python: not found"。
+TRACK_CRON="${TRACK_CRON:-0 17 * * * cd /app && /usr/local/bin/python -m scripts.daily_track >>/proc/1/fd/1 2>>/proc/1/fd/2}"
+WEEKLY_CRON="${WEEKLY_CRON:-0 21 * * 0 cd /app && /usr/local/bin/python -m scripts.weekly_diagnosis --out-dir /app/var/diagnosis >>/proc/1/fd/1 2>>/proc/1/fd/2}"
 
 # 首启恢复种子库(无 CFS 降级方案):/app/var/stock.db 空且镜像带种子时复制
 # 发新版本=回种子快照,当天数据由启动 daemon(LHB 补采)+16:10 cron 补齐;

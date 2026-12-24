@@ -140,6 +140,13 @@ def test_default_three_cron_lines(tmp_path):
     for line in tab.splitlines():
         if line.strip() and not line.startswith("#"):
             assert "%" not in line, f"cron 命令段含 %: {line!r}"
+    # 2026-12-24 云端实测坑:cron 作业 PATH 不含 /usr/local/bin(裸 python not found)
+    # 且 cwd=/root 非 /app(-m scripts 找不到模块)——python 行必须 cd /app && 绝对路径
+    for line in tab.splitlines():
+        if "python -m scripts." in line:
+            assert line.lstrip().startswith("0 ")  # 定时段
+            assert "cd /app &&" in line, f"python cron 行缺 cd /app: {line!r}"
+            assert "/usr/local/bin/python" in line, f"python cron 行缺绝对路径: {line!r}"
 
 
 @pytest.mark.skipif(SH is None, reason="sh 不在 PATH(非 Git Bash 环境)")
