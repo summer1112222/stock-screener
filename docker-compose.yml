@@ -16,9 +16,10 @@ services:
     dns:
       # 固定公共 DNS(2026-12-27)：轻量容器默认走宿主内网 DNS，2026-12-22~25 连续
       # 4 天解析 data.10jqka.com.cn 失败致资金流通道停摆(radar 口径数据停更)；
-      # 直用公共 DNS 绕开内网解析器抖动，双源冗余。
-      - 223.5.5.5
-      - 119.29.29.29
+      # 直用公共 DNS 绕开内网解析器抖动，双源冗余。本地 VPN/仅内网 DNS 环境用
+      # env SCREENER_DNS_1/SCREENER_DNS_2 覆盖，或注释本块回退宿主 DNS。
+      - ${SCREENER_DNS_1:-223.5.5.5}
+      - ${SCREENER_DNS_2:-119.29.29.29}
     restart: unless-stopped
 
 volumes:
